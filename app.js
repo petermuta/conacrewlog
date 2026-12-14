@@ -265,7 +265,30 @@ async function act(action, payload) {
 }
 
 const OLD_PAGES = { reports: "trucks-issues", requests: "money-spend", "cane-ask": "cane-spend", "money-pl": "money", "money-pl-q": "money" };
+// pages visited in this session, so Back returns to the one before
+function navTrack() {
+  const h = location.hash || "#" + defaultHash();
+  let st = []; try { st = JSON.parse(sessionStorage.getItem("navStack") || "[]"); } catch (e) {}
+  if (st[st.length - 1] !== h) st.push(h);
+  sessionStorage.setItem("navStack", JSON.stringify(st.slice(-40)));
+}
+function goBack() {
+  let st = []; try { st = JSON.parse(sessionStorage.getItem("navStack") || "[]"); } catch (e) {}
+  st.pop();
+  // skip pages that only forward somewhere else, so Back never bounces in place
+  const fwd = (x) => { const n = x.replace(/^#/, ""); return !!OLD_PAGES[n] || (DATA && DATA.me.role === "admin" && ["trucks-spend", "cane-spend", "passion-spend", "money-spend", "trucks-profit", "trucks-loadprofit", "cane-profit", "passion-profit", "trucks-paid", "pay"].includes(n)); };
+  while (st.length && fwd(st[st.length - 1])) st.pop();
+  const prev = st[st.length - 1] || "#" + defaultHash();
+  sessionStorage.setItem("navStack", JSON.stringify(st));
+  location.hash = prev.replace(/^#/, "");
+}
+function backBar() {
+  const h = (location.hash || "").replace(/^#/, "") || defaultHash();
+  if (h === defaultHash()) return ""; // the landing page needs no Back
+  return `<button type="button" class="back-btn" id="backBtn" aria-label="Back to the previous page">‹ Back</button>`;
+}
 function route() {
+  navTrack();
   let r = parseRoute();
   if (OLD_PAGES[r.name]) { location.replace("#" + OLD_PAGES[r.name]); return; }
   if ((r.name === "team" || r.name === "team-live") && DATA.me.assistant) { location.hash = "home"; return; }
@@ -425,7 +448,7 @@ function route() {
   try { html = view ? view() : html; }
   catch (err) { html = `<div class="card item"><h1>Page failed</h1><p>${err.message}</p></div>`; }
   app.classList.remove("slide-up", "slide-down");
-  app.innerHTML = viewingBanner() + bizBar() + html;
+  app.innerHTML = viewingBanner() + backBar() + bizBar() + html;
   window.scrollTo(0, 0);
   bind();
   enhanceFields();
@@ -2687,6 +2710,7 @@ function viewMoneyHome(tag) {
         <a href="#money-tx" data-dirgo="in"><span>Money in</span><b class="pos">${ugx(pl.inn)}</b></a>
         <a href="#money-tx" data-dirgo="out"><span>Money out</span><b class="neg">${ugx(pl.out)}</b></a>
       </div>
+      ${(() => { const cashRows = (DATA.cash || []).filter((c) => !biz || c.tag === biz); const capIn = (DATA.capital || []).filter((c) => c.kind !== "asset" && (!biz || c.tag === biz)).reduce((x, c) => x + (c.amountUgx || 0), 0); const bal = cashRows.reduce((x, c) => x + (c.direction === "in" ? 1 : -1) * (c.amountUgx || 0), 0) + capIn; return `<div class="mx-cash"><span>Cash in the business<small>Money in + capital you put in − money out · all time${biz ? "" : " · money held by the team is not counted"}</small></span><b class="${bal < 0 ? "neg" : ""}">${signed(bal)}</b></div>`; })()}
       <details class="mx-how"><summary>How it adds up</summary>
         <div class="pl-line"><span>Money in</span><b>${ugx(pl.inn)}</b></div>
         <button type="button" class="pl-line js-mclass" data-c="job"><span>− Job costs <small>fuel, material, cane, trip pay…</small></span><b class="neg">${ugx(pl.job)}</b></button>
@@ -2851,6 +2875,8 @@ function openExpense(opts) {
       <p class="ns-h">How it was paid</p>${chipSet("method", [["cash", "Cash"], ["mtn_momo", "MTN MoMo"], ["airtel_money", "Airtel Money"], ["bank", "Bank"]], "cash")}
       <div class="grid g2 ns-f js-mm" style="display:none"><label class="lbl">Mobile money number<input class="field" name="payeePhone" inputmode="tel" placeholder="07XX XXX XXX" /></label><label class="lbl">Transaction ID <span class="muted">(optional)</span><input class="field js-mref" name="reference" /></label></div>
       <div class="grid g2 ns-f js-bank" style="display:none"><label class="lbl">Bank<input class="field" name="bankName" placeholder="e.g. Stanbic" /></label><label class="lbl">Account number<input class="field" name="bankAccount" inputmode="numeric" /></label></div>
+      <p class="ns-h">Paid with</p>${chipSet("paidWith", [["company", "Company money"], ["own", "My own money"]], "company")}
+      <p class="muted ns-hint js-ownhint" hidden>Also recorded as capital you put in, so the company's own money is not reduced</p>
       ${nsDate(o.day)}
       <details class="ns-more"><summary>More details <span class="muted">(optional)</span></summary>
         <div class="grid g2 js-links" style="margin-top:8px">${links(tag)}</div>
@@ -2859,7 +2885,13 @@ function openExpense(opts) {
         <label class="lbl ns-f">Note<input class="field" name="note" /></label>
       </details>
       <input type="hidden" name="payee" value="1" />`,
-    submit: "Save expense", onSubmit: async (fd) => { await act("add_cash", { ...fd, direction: "out", category: fd.activity, payee: "1" }); toast("Expense saved"); } });
+    submit: "Save expense", onSubmit: async (fd) => {
+      const own = fd.paidWith === "own"; delete fd.paidWith;
+      await act("add_cash", { ...fd, direction: "out", category: fd.activity, payee: "1" });
+      // paid from outside: the same amount comes in as capital, so the company's money is untouched
+      if (own) await act("save_capital", { amountUgx: fd.amountUgx, tag: fd.tag, kind: "cash", method: fd.method === "cash" ? "cash" : fd.method === "bank" ? "bank" : "mobile_money", date: fd.date, note: "Paid " + (fd.payeeName || "") + " from my own money · " + catLabel(fd.tag, fd.activity) });
+      toast(own ? "Expense saved · added as your capital" : "Expense saved");
+    } });
   const sh = document.getElementById("sheet"); if (!sh) return;
   const form = sh.querySelector("form");
   const syncMethod = (m) => {
@@ -2881,6 +2913,7 @@ function openExpense(opts) {
   bindChips(sh, (name, v) => {
     if (name === "tag") { form.querySelector(".js-cats").innerHTML = cats(v); form.querySelector(".js-links").innerHTML = links(v); }
     if (name === "method") syncMethod(v);
+    if (name === "paidWith") form.querySelector(".js-ownhint").hidden = v !== "own";
     fillSeller();
   });
   form.addEventListener("change", (e) => { if (e.target.name === "caneBuyId") fillSeller(); });
@@ -5132,6 +5165,7 @@ function viewPL(mode) {
 }
 
 function bind() {
+  const bb = document.getElementById("backBtn"); if (bb) bb.onclick = goBack;
   bindWizard();
   document.querySelectorAll(".js-newexpense").forEach((b) => { b.onclick = () => openExpense({ day: b.dataset.day }); });
   document.querySelectorAll("[data-mhview]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("mhView", b.dataset.mhview); route(); }; });
