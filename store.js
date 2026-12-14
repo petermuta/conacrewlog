@@ -234,8 +234,8 @@ function homeFor(role) {
   return {
     admin: "app.html#home",
     driver: "app.html#drive",
-    cane_manager: "app.html#cane",
-    passion_manager: "app.html#passion",
+    cane_manager: "app.html#cane-cal",
+    passion_manager: "app.html#passion-cal",
   }[role];
 }
 

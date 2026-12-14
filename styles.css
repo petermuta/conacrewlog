@@ -1412,3 +1412,61 @@ a.do-kpi { display: block; padding: 14px 16px; color: inherit; text-decoration: 
 .do-card > .row { flex-direction: row !important; justify-content: space-between; align-items: center; text-align: start; }
 @media (max-width: 800px) { .do-kpi:last-child { grid-column: 1 / -1; } }
 .wk { grid-template-columns: repeat(7, minmax(96px, 1fr)); }
+/* Calendar book: landing page */
+.cal-top { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; margin-top: 4px; position: relative; z-index: 3; }
+.cal-pop { position: relative; }
+.cal-pop > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface, #152a42); cursor: pointer; font-weight: 600; white-space: nowrap; }
+.cal-pop > summary::-webkit-details-marker { display: none; }
+.cal-pop.attn > summary b { background: #f5c400; color: #15100a; border-radius: 99px; padding: 1px 8px; font-size: 13px; }
+.cal-pop.menu { margin-left: auto; }
+.cal-drop { position: absolute; top: calc(100% + 6px); left: 0; min-width: min(340px, 86vw); background: var(--surface-2, #1b3352); border: 1px solid var(--line); border-radius: 14px; padding: 6px 14px; box-shadow: 0 14px 34px rgba(0,0,0,.45); }
+.cal-pop.menu .cal-drop { left: auto; right: 0; min-width: 220px; }
+.cal-menu a { display: block; padding: 12px 2px; color: inherit; text-decoration: none; font-weight: 600; border-top: 1px solid var(--line); }
+.cal-menu a:first-child { border-top: 0; }
+a.cal-month { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface, #152a42); color: inherit; text-decoration: none; }
+.cal-month span { font-size: 12px; color: rgba(244,247,251,.6); } .cal-month b { font-size: 16px; }
+.cal-hello h1 { margin: 16px 0 6px; }
+.cal-leg { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: rgba(244,247,251,.75); margin-bottom: 10px; }
+.cal-leg span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-leg i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.cal-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 900px) { .cal-wrap { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; } }
+.cal.card { padding: 14px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal-head b { font-size: 17px; text-align: center; flex: 1; }
+.cal-nav { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: inherit; font-size: 24px; line-height: 1; cursor: pointer; }
+.cal-wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 12px 0 6px; font-size: 12px; text-align: center; color: rgba(244,247,251,.55); }
+.cal-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.cal-d { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 8px 2px 6px; border-radius: 12px; border: 1px solid transparent; color: inherit; cursor: pointer; font: inherit; min-height: 54px; }
+.cal-g.week .cal-d { min-height: 86px; }
+.cal-n { font-weight: 800; font-size: 17px; line-height: 1; }
+.cal-d small { font-size: 11px; opacity: .8; }
+.cal-dots { display: flex; gap: 3px; } .cal-dots i { width: 7px; height: 7px; border-radius: 50%; background: #3aa0ff; }
+.cal-dots i.cane { background: #2ad36a; } .cal-dots i.passion { background: #c48bff; }
+/* the four kinds of day */
+.cal-d.past-on, .cal-leg i.past-on { background: #1f6b47; border-color: #2ad36a55; }
+.cal-d.past-off, .cal-leg i.past-off { background: rgba(255,255,255,.04); color: rgba(244,247,251,.4); }
+.cal-d.up-on, .cal-leg i.up-on { background: #8a4a0e; border-color: #ff9a2e88; }
+.cal-d.up-off, .cal-leg i.up-off { background: transparent; border: 1px dashed rgba(255,255,255,.22); }
+.cal-leg i.past-off { border: 1px solid rgba(255,255,255,.12); }
+.cal-d.today { box-shadow: 0 0 0 2px #f5c400; }
+.cal-d.today .cal-n::after { content: "Today"; display: block; font-size: 10px; font-weight: 700; color: #f5c400; margin-top: 3px; }
+.cal-d.sel { outline: 3px solid #fff; outline-offset: 1px; }
+.cal-d.out { opacity: .35; }
+.cal-d:focus-visible { outline: 3px solid #f5c400; }
+.cal-grip { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 40px; margin-top: 10px; border: 0; border-top: 1px solid var(--line); background: transparent; color: rgba(244,247,251,.65); font: inherit; font-size: 13px; cursor: pointer; }
+.cal-grip span { font-size: 18px; }
+.cal-panel { padding: 14px 16px; scroll-margin-top: 80px; }
+.cal-ph { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.cal-ph h2 { margin: 2px 0 0; font-size: 20px; }
+.cal-when { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #1f6b47; } .cal-when.up { background: #8a4a0e; }
+.cal-net { text-align: right; } .cal-net span { display: block; font-size: 12px; color: rgba(244,247,251,.6); } .cal-net b { font-size: 18px; }
+.cal-sec { margin-top: 12px; }
+.cal-sec-h { display: block; font-size: 13px; color: rgba(244,247,251,.7); margin-bottom: 2px; }
+.cal-sec-h.fleet { color: #7cbcff; } .cal-sec-h.cane { color: #5fe08f; } .cal-sec-h.passion { color: #d2a8ff; }
+a.do-money { color: inherit; text-decoration: none; }
+.cal-empty { margin: 14px 0 4px; }
+.cal-adds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .cal-adds .btn { min-height: 44px; }
+.cal-note { font-size: 12px; margin: 12px 0 0; }
+@media (prefers-reduced-motion: reduce) { .cal-panel { scroll-behavior: auto; } }
+@media (max-width: 430px) { .cal-mt { display: none; } .cal-pop > summary, a.cal-month { padding: 0 10px; } .cal-top { gap: 6px; flex-wrap: nowrap; } .cal-pop.attn > summary { font-size: 15px; } }

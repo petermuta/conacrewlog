@@ -161,6 +161,7 @@ const NAV = {
     ["#drive-docs", "Docs"],
   ],
   cane_manager: [
+    ["#cane-cal", "Calendar"],
     ["#cane", "Board"],
     ["#cane-new", "New buy"],
     ["#cane-sell", "Sell"],
@@ -168,6 +169,7 @@ const NAV = {
     ["#cane-pay", "Pay"],
   ],
   passion_manager: [
+    ["#passion-cal", "Calendar"],
     ["#passion", "Blocks"],
     ["#field", "Work"],
     ["#passion-sell", "Sell"],
@@ -183,10 +185,10 @@ const PAGES = {
 };
 function setupNav() {}
 const ALLOWED = {
-  admin: ["home", "trucks", "trucks-book", "trucks-jobs", "trucks-paid", "trucks-work", "trucks-inspect", "trucks-new", "trucks-trash", "trucks-issues", "trucks-profit", "trucks-loadprofit", "cane-profit", "passion-profit", "trucks-drivers", "truck-id", "cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "passion", "field", "passion-sell", "money", "money-fleet", "money-cane", "money-passion", "money-spend", "money-tx", "money-adv", "money-pay", "money-tax", "money-capital", "money-owed", "money-profit", "team", "trucks-spend", "passion-spend", "trucks-docs", "cane-docs", "passion-docs", "team-live"],
+  admin: ["home", "today", "trucks", "trucks-book", "trucks-jobs", "trucks-paid", "trucks-work", "trucks-inspect", "trucks-new", "trucks-trash", "trucks-issues", "trucks-profit", "trucks-loadprofit", "cane-profit", "passion-profit", "trucks-drivers", "truck-id", "cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "passion", "field", "passion-sell", "money", "money-fleet", "money-cane", "money-passion", "money-spend", "money-tx", "money-adv", "money-pay", "money-tax", "money-capital", "money-owed", "money-profit", "team", "trucks-spend", "passion-spend", "trucks-docs", "cane-docs", "passion-docs", "team-live"],
   driver: ["drive", "drive-money", "drive-tasks", "drive-task", "drive-report", "drive-jobs", "drive-paid", "drive-pay", "drive-fuel", "drive-docs"],
-  cane_manager: ["cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "cane-docs", "cane-pay"],
-  passion_manager: ["passion", "field", "passion-sell", "passion-spend", "passion-docs", "passion-pay"],
+  cane_manager: ["cane-cal", "cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "cane-docs", "cane-pay"],
+  passion_manager: ["passion-cal", "passion", "field", "passion-sell", "passion-spend", "passion-docs", "passion-pay"],
 };
 
 let DATA = null;
@@ -238,7 +240,7 @@ function hash() {
   return location.hash.replace(/^#/, "") || defaultHash();
 }
 function defaultHash() {
-  return { admin: "home", driver: "drive", cane_manager: "cane", passion_manager: "passion" }[DATA?.me?.role] || "home";
+  return { admin: "home", driver: "drive", cane_manager: "cane-cal", passion_manager: "passion-cal" }[DATA?.me?.role] || "home";
 }
 function parseRoute() {
   const h = hash();
@@ -293,7 +295,10 @@ function route() {
   }
   if (r.name === "pay") { location.hash = "money-pay"; return; }
   const view = {
-    home: viewHome,
+    home: viewCal,
+    today: viewHome,
+    "cane-cal": viewCal,
+    "passion-cal": viewCal,
     trucks: viewTrucks,
     "trucks-jobs": viewTruckJobs,
     "trucks-paid": viewPaidJobs,
@@ -351,6 +356,9 @@ function route() {
   }[r.name];
   const theme = {
     home: "home",
+    today: "home",
+    "cane-cal": "cane",
+    "passion-cal": "passion",
     trucks: "trucks",
     "trucks-jobs": "trucks",
     "trucks-paid": "trucks",
@@ -440,6 +448,7 @@ function toggleSound() {
 function bizBar() {
   if (!DATA || DATA.me.role !== "admin") return "";
   const h = location.hash || "#home";
+  if (h === "#home" || h === "#") return "";
   const req = { trucking: openRequests("trucking").length, sugarcane: openRequests("sugarcane").length, passion: openRequests("passion").length };
   const dot = (n) => n ? ` <span class="attn-dot"></span>` : "";
   const reqAll = req.trucking + req.sugarcane + req.passion;
@@ -452,7 +461,7 @@ function bizBar() {
     cane: [["#cane", "Board"], ["#cane-new", "New buy"], ["#cane-sell", "Sell"], ["#cane-docs", "Docs", docsWaiting("sugarcane")]],
     passion: [["#passion", "Blocks"], ["#field", "Work"], ["#passion-sell", "Sell"], ["#passion-docs", "Docs", docsWaiting("passion")]],
     money: [["#money", "Overview", reqAll], ["#money-tx", "Entries"], ["#money-owed", "Owed", owedDue()], ["#money-adv", "Float", reqAll + advUnconfirmed()], ["#money-pay", "Pay", pay], ["#money-profit", "Profit", fuelAlerts().length], ["#money-capital", "Capital"], ["#money-tax", "Tax", taxWaiting()]],
-    home: phones !== undefined && !DATA.me.assistant ? [["#home", "Today"], ["#team", "Team & logins", phones], ["#team-live", "Team live"]] : [],
+    home: [["#home", "Calendar"], ["#today", "Today list"], ...(DATA.me.assistant ? [] : [["#team", "Team & logins", phones], ["#team-live", "Team live"]])],
   }[biz] || [];
   return `<nav class="admin-nav">
     <div class="biz">
@@ -490,8 +499,8 @@ function pagePick(items, current) {
 }
 function tabMenu(items, on) {
   if (DATA && DATA.me.role === "admin") return "";
-  const home = DATA.me.role === "driver" ? "#drive" : DATA.me.role === "cane_manager" ? "#cane" : DATA.me.role === "passion_manager" ? "#passion" : "";
-  const homeLink = home ? `<a class="btn btn-ghost" href="${home}">Home</a>` : "";
+  const home = DATA.me.role === "driver" ? "#drive" : DATA.me.role === "cane_manager" ? "#cane-cal" : DATA.me.role === "passion_manager" ? "#passion-cal" : "";
+  const homeLink = home ? `<a class="btn btn-ghost" href="${home}">${DATA.me.role === "driver" ? "Home" : "Calendar"}</a>` : "";
   const cur = (items.find(([h]) => on === h.slice(1)) || [])[0] || "#" + on;
   return `<div class="tab-wrap">${homeLink}<div class="page-links">${items.map(([h, l, k, n]) => `<a class="${on === h.slice(1) ? "on" : ""} ${n ? "attn" : ""}" href="${h}">${l}${n ? ` <span class="attn-n">${n}</span>` : ""}</a>`).join("")}</div>${pagePick(items.map(([h, l, k, n]) => [h, l, n]), cur)}</div>`;
 }
@@ -2992,6 +3001,166 @@ async function moneyPdf() {
 }
 
 // ───────────── Admin Home: what needs you today ─────────────
+// ═════════════ Calendar book: the landing page ═════════════
+// Each day is coloured by what happened (past) or what is planned (today and ahead).
+// Tapping a day only reads the records; nothing here changes money totals.
+function homeAttn() {
+  const attn = [];
+  const req = { trucking: openRequests("trucking").length, sugarcane: openRequests("sugarcane").length, passion: openRequests("passion").length };
+  [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"]].forEach(([t, n]) => { if (req[t]) attn.push([FUND_HOME[t], "gold", `${req[t]} money request${req[t] > 1 ? "s" : ""}`, n]); });
+  const replies = (DATA.fleetTasks || []).filter((t) => t.status === "done").length;
+  if (replies) attn.push(["#trucks-work", "blue", `${replies} task repl${replies > 1 ? "ies" : "y"} to check`, "Fleet"]);
+  [["trucking", "Fleet", "#trucks-docs"], ["sugarcane", "Cane", "#cane-docs"], ["passion", "Passion", "#passion-docs"]].forEach(([t, n, h]) => { const d = docsWaiting(t); if (d) attn.push([h, "blue", `${d} new document${d > 1 ? "s" : ""} from the team`, n]); });
+  fuelAlerts().forEach(({ r, v }) => attn.push(["#trucks-profit", "red", `${r.t.plate} bought ${v.pct - 100}% more fuel than its loads need`, "Fleet"]));
+  const issN = issuesWaiting(); if (issN) attn.push(["#trucks-issues", "red", `${issN} repair${issN > 1 ? "s" : ""} to fix`, "Fleet"]);
+  const phones = DATA.me.assistant ? 0 : phonesWaiting(); if (phones) attn.push(["#team", "gold", `${phones} new phone${phones > 1 ? "s" : ""} to approve`, "Team"]);
+  const bkN = bookingsWaiting().length; if (bkN) attn.push(["#trucks-book", "gold", `${bkN} client booking${bkN > 1 ? "s" : ""} to answer`, "Fleet"]);
+  const payN = payWaiting(); if (payN) attn.push(["#money-pay", "purple", `${payN} payment${payN > 1 ? "s" : ""} waiting`, "Payroll"]);
+  (DATA.alerts || []).forEach((a) => attn.push([a.href || "#trucks", a.tone === "bad" ? "red" : "gold", a.text, ""]));
+  return attn;
+}
+const calYmd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const calDate = (s) => new Date(String(s).slice(0, 10) + "T12:00:00");
+const calDay10 = (s) => String(s || "").slice(0, 10);
+function calScope() { return DATA.me.role === "cane_manager" ? "cane" : DATA.me.role === "passion_manager" ? "passion" : "all"; }
+// every dated thing the signed-in person may see, grouped by day
+function calBook() {
+  const scope = calScope(), book = {};
+  const add = (day, ev) => { const d = calDay10(day); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return; (book[d] = book[d] || { ev: [], money: [] }).ev.push(ev); };
+  const plate = (id) => { const t = (DATA.trucks || []).find((x) => x.id === id); return t ? t.plate : ""; };
+  const pname = (list, id) => { const x = (list || []).find((y) => y.id === id); return x ? x.name : ""; };
+  if (scope === "all") {
+    (DATA.jobs || []).forEach((j) => {
+      const c = (DATA.contractors || []).find((x) => x.id === j.contractorId);
+      add(calDay10(j.pickupAt) || j.startDate, { biz: "fleet", title: `${j.code || "Load"} · ${j.cargo || ""}`, sub: [`${j.origin || "—"} → ${j.destination || "—"}`, j.pickupAt ? String(j.pickupAt).slice(11, 16) : "", plate(j.truckId), pname(DATA.drivers, j.driverId), c ? c.name : ""].filter(Boolean).join(" · "), status: isPaid(j) ? "paid" : j.status, href: "#trucks-jobs" });
+    });
+  }
+  if (scope !== "passion") {
+    (DATA.caneBuys || []).forEach((b) => add(b.date, { biz: "cane", title: `Cane buy · ${b.location || ""}`, sub: [pname(DATA.sellers, b.sellerId), b.type === "trip" ? `${b.tripsAgreed || 0} trips` : `${b.acres || 0} acres`, b.buyPriceUgx ? ugx(b.buyPriceUgx) : ""].filter(Boolean).join(" · "), status: b.status, href: "#cane/" + b.id }));
+    (DATA.caneSales || []).forEach((s) => add(s.date, { biz: "cane", title: "Cane sale", sub: [s.tonnes ? tonnes(s.tonnes) : "", s.amountUgx ? ugx(s.amountUgx) : ""].filter(Boolean).join(" · "), href: "#cane-sell" }));
+    if (scope === "cane") (DATA.caneExpenses || []).forEach((e) => add(e.date, { biz: "cane", title: e.note || "Cane spending", sub: ugx(e.amountUgx), href: "#cane-spend" }));
+  }
+  if (scope !== "cane") {
+    const works = DATA.farmWorks || [];
+    works.forEach((w) => add(w.date, { biz: "passion", title: `${label(w.kind || "work")}${w.blockId ? " · Block " + w.blockId : ""}`, sub: [w.kg ? Number(w.kg).toLocaleString() + " kg" : "", w.costUgx ? ugx(w.costUgx) : ""].filter(Boolean).join(" · "), href: "#field" }));
+    if (!works.some((w) => w.kind === "harvest")) (DATA.harvests || []).forEach((h) => add(h.date, { biz: "passion", title: "Harvest", sub: Number(h.kg || 0).toLocaleString() + " kg", href: "#passion" }));
+    (DATA.fruitSales || []).forEach((s) => add(s.date, { biz: "passion", title: "Fruit sale", sub: [Number(s.kg || 0).toLocaleString() + " kg", s.buyer || "", s.amountUgx ? ugx(s.amountUgx) : ""].filter(Boolean).join(" · "), href: "#passion-sell" }));
+  }
+  if (scope !== "all") (DATA.disbursements || []).forEach((f) => add(f.date, { biz: scope, title: "Float received", sub: ugx(f.amountUgx) + (f.note ? " · " + f.note : ""), href: scope === "cane" ? "#cane-spend" : "#passion-spend" }));
+  if (scope === "all") {
+    const BIZ = { trucking: "fleet", sugarcane: "cane", passion: "passion" };
+    flowRows("", "", "all", "").filter(countsInTotals).forEach((c) => { const d = calDay10(c.date); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return; (book[d] = book[d] || { ev: [], money: [] }).money.push({ ...c, biz: BIZ[c.tag] || "office" }); });
+  }
+  return book;
+}
+function calState() {
+  const today = calYmd(new Date());
+  return { today, mode: sessionStorage.getItem("calMode") || "week", anchor: sessionStorage.getItem("calAnchor") || today, day: sessionStorage.getItem("calDay") || today };
+}
+function calGrid(book, st) {
+  const a = calDate(st.anchor), days = [];
+  let label;
+  if (st.mode === "month") {
+    const first = new Date(a.getFullYear(), a.getMonth(), 1, 12), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+    const last = new Date(a.getFullYear(), a.getMonth() + 1, 0, 12), cells = Math.ceil(((first.getDay() + 6) % 7 + last.getDate()) / 7) * 7;
+    for (let i = 0; i < cells; i++) { const d = new Date(start); d.setDate(start.getDate() + i); days.push(d); }
+    label = a.toLocaleDateString([], { month: "long", year: "numeric" });
+  } else {
+    const s = new Date(a); s.setDate(a.getDate() - ((a.getDay() + 6) % 7));
+    for (let i = 0; i < 7; i++) { const d = new Date(s); d.setDate(s.getDate() + i); days.push(d); }
+    const e = days[6];
+    label = days[0].getMonth() === e.getMonth() ? `${days[0].getDate()} – ${e.getDate()} ${e.toLocaleDateString([], { month: "long", year: "numeric" })}` : `${days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – ${e.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}`;
+  }
+  const cells = days.map((d) => {
+    const k = calYmd(d), b = book[k], has = !!(b && (b.ev.length || b.money.length));
+    const cls = (k < st.today ? (has ? "past-on" : "past-off") : has ? "up-on" : "up-off") + (k === st.today ? " today" : "") + (k === st.day ? " sel" : "") + (st.mode === "month" && d.getMonth() !== a.getMonth() ? " out" : "");
+    const biz = has ? [...new Set(b.ev.map((e) => e.biz).concat(b.money.map((m) => m.biz)))].filter((x) => x !== "office") : [];
+    const n = has ? b.ev.length + b.money.length : 0;
+    return `<button type="button" class="cal-d ${cls}" data-day="${k}" aria-pressed="${k === st.day}" aria-label="${d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}${n ? ", " + n + " items" : ""}"><span class="cal-n">${d.getDate()}</span>${biz.length ? `<span class="cal-dots">${biz.map((x) => `<i class="${x}"></i>`).join("")}</span>` : ""}${n && st.mode === "week" ? `<small>${n} item${n === 1 ? "" : "s"}</small>` : ""}</button>`;
+  }).join("");
+  return `<div class="cal-head"><button type="button" class="cal-nav" data-calmove="-1" aria-label="Previous">‹</button><b>${esc(label)}</b><button type="button" class="cal-nav" data-calmove="1" aria-label="Next">›</button></div>
+    <div class="cal-wd">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => `<span>${w}</span>`).join("")}</div>
+    <div class="cal-g ${st.mode}">${cells}</div>
+    <button type="button" class="cal-grip" data-calmode="${st.mode === "week" ? "month" : "week"}">${st.mode === "week" ? "Swipe down or tap for the whole month" : "Swipe up or tap for this week"}<span aria-hidden="true">${st.mode === "week" ? "⌄" : "⌃"}</span></button>`;
+}
+function calPanel(book, st) {
+  const k = st.day, b = book[k] || { ev: [], money: [] }, d = calDate(k), scope = calScope();
+  const when = k === st.today ? "Today" : k < st.today ? "Past day" : "Coming up";
+  const inn = b.money.filter((m) => m.direction === "in").reduce((s, m) => s + (m.amountUgx || 0), 0), out = b.money.filter((m) => m.direction === "out").reduce((s, m) => s + (m.amountUgx || 0), 0);
+  const BN = { fleet: "Fleet", cane: "Cane", passion: "Passion fruit" };
+  const groups = ["fleet", "cane", "passion"].map((z) => [z, b.ev.filter((e) => e.biz === z)]).filter(([, l]) => l.length);
+  const adds = [];
+  if (scope === "all") { adds.push(["#trucks-new", "＋ Load"]); if (k <= st.today) adds.push(["#cane-new", "＋ Cane buy"], ["money-in", "＋ Money in"]); }
+  if (scope === "cane" && k <= st.today) adds.push(["#cane-new", "＋ New buy"], ["#cane-sell", "＋ Sale"]);
+  if (scope === "passion" && k <= st.today) adds.push(["#field", "＋ Work"], ["#passion-sell", "＋ Sale"]);
+  return `<div class="cal-ph"><div><span class="cal-when ${k < st.today ? "past" : "up"}">${when}</span><h2>${d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</h2></div>
+      ${scope === "all" && (inn || out) ? `<div class="cal-net"><span>Day net</span><b class="${inn - out < 0 ? "neg" : "pos"}">${inn - out < 0 ? "−" : ""}${ugx(Math.abs(inn - out))}</b></div>` : ""}</div>
+    ${groups.map(([z, l]) => `<div class="cal-sec"><b class="cal-sec-h ${z}">${BN[z]}</b>${l.map((e) => `<a class="do-line ${z}" href="${e.href}"><span class="do-bar"></span><span class="do-t"><b>${esc(e.title)}</b>${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span>${e.status ? badge(e.status) : ""}</a>`).join("")}</div>`).join("")}
+    ${b.money.length ? `<div class="cal-sec"><b class="cal-sec-h">Money · in ${ugx(inn)} · out ${ugx(out)}</b>${b.money.map((c) => `<a class="do-money" href="#money-tx"><span><b>${esc(c.note || catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Spending"))}</b><small>${esc(catLabel(c.tag, c.category) || "")}${c.payeeName ? " · " + esc(c.payeeName) : ""}</small></span><b class="${c.direction === "in" ? "pos" : "neg"}">${c.direction === "in" ? "+" : "−"}${ugx(c.amountUgx)}</b></a>`).join("")}</div>` : ""}
+    ${!groups.length && !b.money.length ? `<p class="muted cal-empty">${k < st.today ? "Nothing was recorded on this day." : "Nothing planned yet."}</p>` : ""}
+    ${adds.length ? `<div class="cal-adds">${adds.map(([h, t]) => h === "money-in" ? `<button type="button" class="btn btn-ghost js-calmoney" data-day="${k}">${t}</button>` : `<a class="btn btn-ghost js-caladd" data-day="${k}" href="${h}">${t}</a>`).join("")}</div>` : ""}
+    <p class="muted cal-note">Looking only: opening a day doesn't change any totals.</p>`;
+}
+function calBody() {
+  const book = calBook(), st = calState();
+  return `<div class="cal card" id="calBox" data-mode="${st.mode}">${calGrid(book, st)}</div><div class="card cal-panel" id="calPanel">${calPanel(book, st)}</div>`;
+}
+function viewCal() {
+  const scope = calScope(), now = new Date();
+  const legend = `<div class="cal-leg"><span><i class="past-on"></i>Past, had activity</span><span><i class="past-off"></i>Past, nothing</span><span><i class="up-on"></i>Today / coming, planned</span><span><i class="up-off"></i>Coming, nothing yet</span></div>`;
+  let top = "";
+  if (scope === "all") {
+    const attn = homeAttn();
+    const [mFrom, td] = periodRange("month");
+    const rows = flowRows("", "", "month", "").filter(countsInTotals);
+    const net = rows.reduce((s, c) => s + (c.direction === "in" ? 1 : -1) * (c.amountUgx || 0), 0);
+    const team = DATA.me.assistant ? "" : `<a href="#team">Team &amp; logins</a><a href="#team-live">Team live</a>`;
+    top = `<div class="cal-top">
+      <details class="cal-pop attn"><summary><span class="dot ${attn.length ? "gold" : "green"}"></span>Needs you <b>${attn.length || "0"}</b></summary>
+        <div class="cal-drop">${attn.length ? attn.slice(0, 12).map(([h, tone, text, where]) => `<a class="attn-line" href="${h}"><span class="dot ${tone}"></span><span class="t">${esc(text)}</span>${where ? `<span class="muted">${where}</span>` : ""}<span class="chev">›</span></a>`).join("") : `<p class="muted">Nothing waiting on you.</p>`}</div></details>
+      <a class="cal-month" href="#money"><span>${now.toLocaleDateString([], { month: "long" })} net</span><b class="${net < 0 ? "neg" : "pos"}">${net < 0 ? "−" : ""}${ugx(Math.abs(net))}</b></a>
+      <details class="cal-pop menu"><summary aria-label="Menu">☰<span class="cal-mt"> Menu</span></summary><nav class="cal-drop cal-menu"><a href="#trucks">Fleet</a><a href="#cane">Cane</a><a href="#passion">Passion</a><a href="#money">Money</a><a href="#today">Today list</a>${team}</nav></details>
+    </div>`;
+  }
+  const hello = now.getHours() < 12 ? "Good morning" : now.getHours() < 17 ? "Good afternoon" : "Good evening";
+  if (scope === "cane") top = caneTabs("cane-cal");
+  if (scope === "passion") top = farmTabs("passion-cal");
+  return `${top}<div class="cal-hello"><h1 class="no-sub">${hello}, ${esc((DATA.me.name || "").split(" ")[0])}</h1></div>${legend}<div class="cal-wrap" id="calWrap">${calBody()}</div>`;
+}
+function bindCal() {
+  const wrap = document.getElementById("calWrap"); if (!wrap) return;
+  const redraw = () => { wrap.innerHTML = calBody(); };
+  const move = (n) => { const st = calState(), a = calDate(st.anchor); if (st.mode === "month") a.setMonth(a.getMonth() + n, 1); else a.setDate(a.getDate() + 7 * n); sessionStorage.setItem("calAnchor", calYmd(a)); redraw(); };
+  const setMode = (m) => { const st = calState(); sessionStorage.setItem("calMode", m); sessionStorage.setItem("calAnchor", st.day); redraw(); };
+  wrap.onclick = (e) => {
+    const t = e.target.closest("[data-day],[data-calmove],[data-calmode],.js-calmoney"); if (!t) return;
+    if (t.classList.contains("js-calmoney")) { const day = t.dataset.day; openMoneyIn(); const inp = document.querySelector("#sheet input[name=date]"); if (inp) inp.value = day; return; }
+    if (t.classList.contains("js-caladd")) { sessionStorage.setItem("calDate", t.dataset.day); return; }
+    if (t.dataset.calmove) return move(Number(t.dataset.calmove));
+    if (t.dataset.calmode) return setMode(t.dataset.calmode);
+    if (t.dataset.day) { sessionStorage.setItem("calDay", t.dataset.day); redraw(); const p = document.getElementById("calPanel"); if (p && window.innerWidth < 900) p.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  };
+  let sx = 0, sy = 0, on = false;
+  wrap.addEventListener("touchstart", (e) => { if (!e.target.closest("#calBox")) return; on = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  wrap.addEventListener("touchend", (e) => {
+    if (!on) return; on = false;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) return move(dx < 0 ? 1 : -1);
+    const mode = calState().mode;
+    if (dy > 50 && Math.abs(dy) > Math.abs(dx) * 1.3 && mode === "week") return setMode("month");
+    if (dy < -50 && Math.abs(dy) > Math.abs(dx) * 1.3 && mode === "month") return setMode("week");
+  }, { passive: true });
+}
+// a form opened from a calendar day starts on that day
+function applyCalDate() {
+  const d = sessionStorage.getItem("calDate"); if (!d) return;
+  sessionStorage.removeItem("calDate");
+  const pick = document.querySelector('#app input[name="pickupAt"]');
+  if (pick && !pick.value) pick.value = d + "T08:00";
+  const dt = document.querySelector('#app input[type="date"][name="date"]');
+  if (dt && (!dt.max || d <= dt.max)) dt.value = d;
+}
+
 function viewHome() {
   // Daily Ops: today first (jobs and money), then what needs you, the week, and each business
   const now = new Date();
@@ -4434,7 +4603,7 @@ function bindTeam() {
     b.onclick = () => {
       Conacrew.viewAs(b.dataset.user);
       const u = (DATA.users || []).find((x) => x.id === b.dataset.user);
-      const home = { admin: "home", driver: "drive", cane_manager: "cane", passion_manager: "passion" }[u && u.role] || "home";
+      const home = { admin: "home", driver: "drive", cane_manager: "cane-cal", passion_manager: "passion-cal" }[u && u.role] || "home";
       location.hash = home;
       location.reload();
     };
@@ -4879,6 +5048,8 @@ function viewPL(mode) {
 }
 
 function bind() {
+  bindCal();
+  applyCalDate();
   bindBookings();
   bindFolds();
   document.querySelectorAll(".js-fuelok").forEach((b) => { b.onclick = () => act("save_truck", { id: b.dataset.id, fuelCheckedAt: todayYmd() }); });
