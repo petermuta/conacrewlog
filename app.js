@@ -1724,10 +1724,10 @@ function bindBookings() {
   document.querySelectorAll(".js-useprice").forEach((b) => { b.onclick = () => { const f = b.closest("form").querySelector("[name=amountUgx]"); f.value = b.dataset.price; f.focus(); }; });
   document.querySelectorAll("[data-bktab]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("bkTab", b.dataset.bktab); route(); }; });
   document.querySelectorAll(".js-copylink").forEach((b) => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.link); b.textContent = "Copied"; } catch (e) { prompt("Copy this link", b.dataset.link); } }; });
-  document.querySelectorAll(".js-bkpay").forEach((b) => { b.onclick = () => {
+  document.querySelectorAll(".js-bkpay").forEach((b) => { b.onclick = async () => {
     const k = b.dataset.kind; const extra = {};
     if (k === "reject") { const why = prompt("What should the client see?", "We couldn't find this payment. Check the transaction ID and send it again."); if (why === null) return; extra.note = why; }
-    if (k === "account" && !confirm("Book this client without payment? They pay the full price on delivery.")) return;
+    if (k === "account" && !(await askYes("Book this client without payment? They pay the full price on delivery."))) return;
     if (k === "balance") { const ref = prompt("Paid how? Type a reference or leave blank for cash.", ""); if (ref === null) return; extra.reference = ref; extra.method = ref ? "airtel_money" : "cash"; }
     act("booking_payment", { id: b.dataset.id, kind: k, ...extra });
   }; });
@@ -2540,7 +2540,7 @@ function bindDocs() {
   document.querySelectorAll(".js-open-doc").forEach((b) => { b.onclick = () => { const x = (window.__docs || {})[b.dataset.doc]; if (x) openDataUrl(x.file); }; });
   document.querySelectorAll("[data-doctype]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("docType." + b.dataset.tag, b.dataset.doctype); route(); }; });
   document.querySelectorAll(".js-doc-q").forEach((i) => { i.onchange = () => { sessionStorage.setItem("docQ." + i.dataset.tag, i.value); route(); }; });
-  document.querySelectorAll(".js-del-doc").forEach((b) => { b.onclick = () => { if (confirm("Remove this document?")) act("delete_doc", { id: b.dataset.id }).catch(() => {}); }; });
+  document.querySelectorAll(".js-del-doc").forEach((b) => { b.onclick = async () => { if ((await askYes("Remove this document?"))) act("delete_doc", { id: b.dataset.id }).catch(() => {}); }; });
   document.querySelectorAll("form[data-form=doc]").forEach((f) => {
     const t = f.querySelector(".js-doc-type"), e = f.querySelector(".js-doc-exp");
     const sync = () => { e.style.display = DOC_EXPIRES.includes(t.value) ? "" : "none"; };
@@ -2823,7 +2823,7 @@ function bindMoney2() {
   document.querySelectorAll("[data-dirgo]").forEach((a) => { a.onclick = () => { ["mClass", "mGroup", "mWho", "mNew"].forEach((k) => sessionStorage.removeItem(k)); sessionStorage.setItem("mDir", a.dataset.dirgo); }; });
   document.querySelectorAll("[data-newonly]").forEach((a) => { a.onclick = () => { ["mDir", "mClass", "mGroup", "mWho"].forEach((k) => sessionStorage.removeItem(k)); sessionStorage.setItem("mNew", "1"); sessionStorage.removeItem("entriesBase"); }; });
   document.querySelectorAll(".js-invest").forEach((x) => { x.onchange = () => act("set_invest", { id: x.dataset.id, on: x.checked ? "1" : "" }).catch(() => {}); });
-  document.querySelectorAll(".js-delcap").forEach((b) => { b.onclick = async () => { if (!confirm("Delete this capital entry?")) return; try { await act("delete_capital", { id: b.dataset.id }); } catch (e) {} }; });
+  document.querySelectorAll(".js-delcap").forEach((b) => { b.onclick = async () => { if (!(await askYes("Delete this capital entry?"))) return; try { await act("delete_capital", { id: b.dataset.id }); } catch (e) {} }; });
   const mi = document.getElementById("moneyIn");
   if (mi) mi.onclick = () => openMoneyIn();
   const hm = document.getElementById("homeMoneyIn");
@@ -3478,6 +3478,27 @@ function esc(v) {
 const PAY_METHODS = [["cash", "Cash"], ["mtn_momo", "MTN MoMo"], ["airtel_money", "Airtel Money"], ["bank", "Bank transfer"]];
 function methodOptions(sel) { return PAY_METHODS.map(([k, l]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${l}</option>`).join(""); }
 // a bottom sheet for a short form (payment received, payment sent)
+// "Are you sure?" inside the app. The phone's own pop-up can be blocked (in-app browsers, iPhone after
+// several pop-ups) and then silently answers No, so nothing would happen.
+function askYes(message, yes) {
+  return new Promise((resolve) => {
+    const old = document.getElementById("askBox"); if (old) old.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "ask-wrap"; wrap.id = "askBox";
+    const danger = /delete|remove|clear|trash|for good/i.test(message);
+    wrap.innerHTML = `<div class="ask" role="alertdialog" aria-modal="true" aria-labelledby="askMsg"><p id="askMsg"></p><div class="ask-btns"><button type="button" class="btn btn-ghost js-ask-no">Cancel</button><button type="button" class="btn ${danger ? "btn-danger" : "btn-primary"} js-ask-yes"></button></div></div>`;
+    wrap.querySelector("#askMsg").textContent = message;
+    wrap.querySelector(".js-ask-yes").textContent = yes || (/^delete/i.test(message) ? "Delete" : /^remove/i.test(message) ? "Remove" : "Yes");
+    const done = (v) => { wrap.remove(); document.removeEventListener("keydown", key); resolve(v); };
+    const key = (e) => { if (e.key === "Escape") done(false); };
+    wrap.querySelector(".js-ask-no").onclick = () => done(false);
+    wrap.querySelector(".js-ask-yes").onclick = () => done(true);
+    wrap.onclick = (e) => { if (e.target === wrap) done(false); };
+    document.addEventListener("keydown", key);
+    document.body.appendChild(wrap);
+    wrap.querySelector(".js-ask-yes").focus();
+  });
+}
 function openSheet({ title, sub, body, submit, onSubmit }) {
   closeSheet();
   const wrap = document.createElement("div");
@@ -4193,7 +4214,7 @@ function openEditWork(id) {
   const sh = document.getElementById("sheet");
   bindSrcSplit(sh);
   sh.querySelector(".js-delwork").onclick = async () => {
-    if (!confirm("Delete this record? Its cost goes back: float money becomes available again and any cash line is removed.")) return;
+    if (!(await askYes("Delete this record? Its cost goes back: float money becomes available again and any cash line is removed."))) return;
     try { await act("delete_farm_work", { id: w.id }); closeSheet(); } catch (e) {}
   };
 }
@@ -4697,7 +4718,7 @@ function bindTeam() {
     e.preventDefault();
     const er = document.getElementById("freshErr"); er.textContent = "";
     if (!Conacrew.token()) { er.textContent = "Connect to the office first (sync light green)."; return; }
-    if (!confirm("Clear all test records for everyone? A backup copy is kept on the server.")) return;
+    if (!(await askYes("Clear all test records for everyone? A backup copy is kept on the server."))) return;
     const btn = ff.querySelector("button"); btn.disabled = true; btn.textContent = "Clearing…";
     try {
       await Conacrew.syncNow();
@@ -5190,7 +5211,7 @@ function bind() {
   document.querySelectorAll("[data-insptab]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("inspTab", b.dataset.insptab); route(); }; });
   document.querySelectorAll(".js-torepair").forEach((b) => { b.onclick = async () => { try { await act("report_issue", { truckId: b.dataset.truck, title: b.dataset.title, severity: b.dataset.sev, inspectionId: b.dataset.insp, part: b.dataset.part }); } catch (e) {} }; });
   document.querySelectorAll(".js-reviewed").forEach((b) => { b.onclick = async () => { try { await act("review_inspection", { id: b.dataset.id }); } catch (e) {} }; });
-  document.querySelectorAll(".js-norepair").forEach((b) => { b.onclick = async () => { if (!confirm("Close this without a repair?")) return; try { await act("reply_issue", { id: b.dataset.id, text: "No repair needed", close: true }); } catch (e) {} }; });
+  document.querySelectorAll(".js-norepair").forEach((b) => { b.onclick = async () => { if (!(await askYes("Close this without a repair?"))) return; try { await act("reply_issue", { id: b.dataset.id, text: "No repair needed", close: true }); } catch (e) {} }; });
   bindPartForms();
   document.querySelectorAll(".js-unshop").forEach((b) => { b.onclick = async () => { try { await act("unshop_issue", { id: b.dataset.id }); toast("Moved back to Inspections"); } catch (e) {} }; });
   document.querySelectorAll(".js-partq").forEach((x) => { x.oninput = () => { sessionStorage.setItem("partQ", x.value); const pos = x.selectionStart; route(); const y = document.querySelector(".js-partq"); if (y) { y.focus(); try { y.setSelectionRange(pos, pos); } catch (e) {} } }; });
@@ -5215,10 +5236,10 @@ function bind() {
   document.querySelectorAll(".js-cfuel").forEach((a) => { a.onclick = (e) => { e.preventDefault(); openSheet({ title: "Fuel the client gave", sub: "For the record · not counted as income or cost",
     body: `<label class="lbl">Amount (UGX)<input class="field" name="clientFuelUgx" inputmode="numeric" value="${esc(a.dataset.v)}" /></label>`,
     submit: "Save", onSubmit: (fd) => act("set_client_fuel", { id: a.dataset.id, clientFuelUgx: fd.clientFuelUgx }) }); }; });
-  document.querySelectorAll(".js-undotrip").forEach((b) => { b.onclick = async () => { if (!confirm("Remove your last trip?")) return; try { await act("undo_trip", { id: b.dataset.id }); toast("Last trip removed"); } catch (e) {} }; });
-  document.querySelectorAll(".js-endtrips").forEach((b) => { b.onclick = async () => { if (!confirm("Close today's trips? No more trips can be added by the driver.")) return; try { await act("end_trips", { id: b.dataset.id }); } catch (e) {} }; });
+  document.querySelectorAll(".js-undotrip").forEach((b) => { b.onclick = async () => { if (!(await askYes("Remove your last trip?"))) return; try { await act("undo_trip", { id: b.dataset.id }); toast("Last trip removed"); } catch (e) {} }; });
+  document.querySelectorAll(".js-endtrips").forEach((b) => { b.onclick = async () => { if (!(await askYes("Close today's trips? No more trips can be added by the driver."))) return; try { await act("end_trips", { id: b.dataset.id }); } catch (e) {} }; });
   document.querySelectorAll(".js-oktrip").forEach((b) => { b.onclick = async () => { try { await act("approve_trip", { id: b.dataset.id, tripId: b.dataset.trip }); } catch (e) {} }; });
-  document.querySelectorAll(".js-rmtrip").forEach((b) => { b.onclick = async (e) => { e.preventDefault(); if (!confirm("Remove this trip?")) return; try { await act("remove_trip", { id: b.dataset.id, tripId: b.dataset.trip }); } catch (err) {} }; });
+  document.querySelectorAll(".js-rmtrip").forEach((b) => { b.onclick = async (e) => { e.preventDefault(); if (!(await askYes("Remove this trip?"))) return; try { await act("remove_trip", { id: b.dataset.id, tripId: b.dataset.trip }); } catch (err) {} }; });
   document.querySelectorAll(".js-misstrip").forEach((b) => { b.onclick = () => openSheet({ title: "Add a trip you forgot", sub: "The office confirms it before it counts for pay",
     body: `<label class="lbl">About what time?<input class="field" type="datetime-local" name="at" required value="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)}" max="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)}" /></label>`,
     submit: "Send to office", onSubmit: (fd) => act("add_trip", { id: b.dataset.id, at: fd.at }) }); });
@@ -5280,15 +5301,15 @@ function bind() {
       inspCount(lab.closest("form"));
     };
   });
-  document.querySelectorAll(".js-clear-all").forEach((b) => { b.onclick = () => {
+  document.querySelectorAll(".js-clear-all").forEach((b) => { b.onclick = async () => {
     const form = b.closest("form");
-    if (!confirm("Clear every answer and start again?")) return;
+    if (!(await askYes("Clear every answer and start again?"))) return;
     form.querySelectorAll(".inspect-part").forEach((box) => { box.querySelectorAll(".mark").forEach((c) => { c.classList.remove("on"); c.querySelector("input").checked = false; }); const s = box.querySelector(".js-shot"); if (s) { s.style.display = "none"; s.value = ""; } });
     showVoiceIfBad(form); inspCount(form);
   }; });
-  document.querySelectorAll(".js-all-ok").forEach((b) => { b.onclick = () => {
+  document.querySelectorAll(".js-all-ok").forEach((b) => { b.onclick = async () => {
     const form = b.closest("form");
-    if (!confirm("Mark every part OK? Only do this after checking the truck.")) return;
+    if (!(await askYes("Mark every part OK? Only do this after checking the truck."))) return;
     form.querySelectorAll(".inspect-part").forEach((box) => { if (box.querySelector("input[type=radio]:checked")) return; const l = box.querySelector(".mark.pass"); box.querySelectorAll(".mark").forEach((c) => c.classList.remove("on")); l.classList.add("on"); l.querySelector("input").checked = true; });
     showVoiceIfBad(form); inspCount(form);
   }; });
@@ -5296,7 +5317,7 @@ function bind() {
   document.querySelectorAll("[data-act-sheet=seller]").forEach((b) => { b.onclick = () => openSellerPaid(b.dataset.id); });
   const ASK = { trash_job: "Move this load to the trash?", purge_job: "Delete this load for good? This can't be undone.", purge_booking: "Delete this booking for good? This can't be undone.", trash_booking: "Move this booking to the trash?", decline_advance: "Decline this request?", remove_device: "Remove this phone? The person will need approval again.", delete_pay: "Delete this payment? It comes off the payroll and Money out. A trip it paid for shows as waiting again.", remove_driver: "Remove this driver? Their login stops working and their truck is freed. Past loads and pay stay in the records.", reject_device: "Reject this phone?" };
   document.querySelectorAll("[data-act]").forEach((btn) => {
-    btn.onclick = () => (ASK[btn.dataset.act] && !confirm(ASK[btn.dataset.act])) ? null : act(btn.dataset.act, { id: btn.dataset.id, status: btn.dataset.status, refId: btn.dataset.ref, kind: btn.dataset.kind, amountUgx: btn.dataset.amount, personId: btn.dataset.person, personName: btn.dataset.name, month: btn.dataset.month, floatId: btn.dataset.float, userId: btn.dataset.user, deviceId: btn.dataset.device, label: btn.dataset.label });
+    btn.onclick = async () => (ASK[btn.dataset.act] && !(await askYes(ASK[btn.dataset.act]))) ? null : act(btn.dataset.act, { id: btn.dataset.id, status: btn.dataset.status, refId: btn.dataset.ref, kind: btn.dataset.kind, amountUgx: btn.dataset.amount, personId: btn.dataset.person, personName: btn.dataset.name, month: btn.dataset.month, floatId: btn.dataset.float, userId: btn.dataset.user, deviceId: btn.dataset.device, label: btn.dataset.label });
   });
   const cargoSel = document.querySelector(".js-cargo");
   const cargoOther = document.querySelector(".js-cargo-other");
@@ -5362,7 +5383,7 @@ function bind() {
       } else if (kind === "pricing") {
         await act("save_pricing", fd);
       } else if (kind === "move-advance") {
-        if (!confirm("Move this leftover? It becomes a new float for that person, who confirms receiving it.")) return;
+        if (!(await askYes("Move this leftover? It becomes a new float for that person, who confirms receiving it."))) return;
         await act("move_advance", { id: form.dataset.id, to: fd.to, note: fd.note });
       } else if (kind === "payinfo") {
         await act("save_payinfo", fd);
