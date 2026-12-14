@@ -273,7 +273,7 @@ function route() {
   if (DATA.me.role === "admin") {
     const advOf = { "trucks-spend": "trucking", "cane-spend": "sugarcane", "passion-spend": "passion" }[r.name];
     if (advOf) { sessionStorage.setItem("advBiz", advOf); location.replace("#money-adv"); return; }
-    if (r.name === "money-spend") { sessionStorage.setItem("openSpend", "1"); location.replace("#money-tx"); return; }
+    if (r.name === "money-spend") { sessionStorage.setItem("openExpense", "1"); location.replace("#money"); return; }
     const prof = { "trucks-profit": ["fleet", "truck"], "trucks-loadprofit": ["fleet", "load"], "cane-profit": ["cane"], "passion-profit": ["passion"] }[r.name];
     if (prof) { sessionStorage.setItem("mprofBiz", prof[0]); if (prof[1]) sessionStorage.setItem("mprofFleet", prof[1]); location.replace("#money-profit"); return; }
     if (r.name === "trucks-paid") { sessionStorage.setItem("owedTab", "paid"); location.replace("#money-owed"); return; }
@@ -460,7 +460,7 @@ function bizBar() {
       ["#trucks-docs", "Docs", docsWaiting("trucking"), "Papers"], ["#trucks-trash", "Trash", 0, "Papers"]],
     cane: [["#cane", "Board"], ["#cane-new", "New buy"], ["#cane-sell", "Sell"], ["#cane-docs", "Docs", docsWaiting("sugarcane")]],
     passion: [["#passion", "Blocks"], ["#field", "Work"], ["#passion-sell", "Sell"], ["#passion-docs", "Docs", docsWaiting("passion")]],
-    money: [["#money", "Overview", reqAll], ["#money-tx", "Entries"], ["#money-owed", "Owed", owedDue()], ["#money-adv", "Float", reqAll + advUnconfirmed()], ["#money-pay", "Pay", pay], ["#money-profit", "Profit", fuelAlerts().length], ["#money-capital", "Capital"], ["#money-tax", "Tax", taxWaiting()]],
+    money: [["#money", "Overview", reqAll], ["#money-tx", "Entries"], ["#money-owed", "Owed", owedDue()], ["#money-adv", "Float", reqAll + advUnconfirmed()], ["#money-pay", "Pay", pay], ...(["#money-profit", "#money-capital", "#money-tax"].includes(h) ? [[h, { "#money-profit": "Profit", "#money-capital": "Capital", "#money-tax": "Tax" }[h]]] : [])],
     home: [["#home", "Calendar"], ["#today", "Today list"], ...(DATA.me.assistant ? [] : [["#team", "Team & logins", phones], ["#team-live", "Team live"]])],
   }[biz] || [];
   return `<nav class="admin-nav">
@@ -1432,8 +1432,9 @@ function viewNewJob() {
   return `
     <h1>New load</h1>
     ${fleetTabs("trucks-new")}
-    <form class="card item form-card" data-form="job" style="margin-top:16px;max-width:620px">
-      <p class="form-step">Client and material</p>
+    <form class="card item form-card wz" data-form="job" style="margin-top:16px;max-width:620px">
+      <div class="wz-top"><span class="js-wzn">Step 1 of 4</span><b class="js-wzt">Client and material</b><div class="wz-bar"><i style="width:25%"></i></div></div>
+      <section class="wz-step" data-title="Client and material">
       <div class="grid g2">
         <label class="lbl">Client<select class="field js-contractor" name="contractorId">${DATA.contractors.map((c) => `<option value="${c.id}">${esc(c.name)}${c.phone ? " · " + esc(c.phone) : ""}</option>`).join("")}<option value="new">＋ New client</option></select></label>
       </div>
@@ -1444,7 +1445,8 @@ function viewNewJob() {
       <div class="grid g2" style="margin-top:10px">
         <label class="lbl">Material${cargoSelect("")}</label>
       </div>
-      <p class="form-step">Route and time</p>
+      </section>
+      <section class="wz-step" data-title="Route and time" hidden>
       <div class="grid g2">
         <label class="lbl">Pickup place<input class="field js-pv" required placeholder="e.g. Kigo quarry" /></label>
         <label class="lbl">Drop-off place<input class="field js-dv" required placeholder="e.g. Mukono site" /></label>
@@ -1461,12 +1463,14 @@ function viewNewJob() {
       <input type="hidden" name="kmHaul" class="js-haul" />
       <div class="pin-pick" role="group" aria-label="Map pin"><button type="button" class="pin-btn on js-pinmode" data-pin="pick"><span class="pdot a"></span>Pickup</button><button type="button" class="pin-btn js-pinmode" data-pin="drop"><span class="pdot b"></span>Drop-off</button></div>
       <div id="routeMap" style="height:240px;margin-top:8px;border-radius:14px"></div>
-      <p class="form-step">Truck and driver</p>
+      </section>
+      <section class="wz-step" data-title="Truck and driver" hidden>
       <div class="grid g2">
         <label class="lbl">Truck<select class="field js-nl-truck" name="truckId">${DATA.trucks.map((t) => { const d = DATA.drivers.find((x) => x.id === t.assignedDriverId); return `<option value="${t.id}" data-driver="${d ? d.id : ""}">${esc(t.plate)}${t.hp ? " · " + t.hp + " hp" : ""}</option>`; }).join("")}</select></label>
         <label class="lbl">Driver<select class="field js-nl-driver" name="driverId">${liveDrivers().map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select></label>
       </div>
-      <p class="form-step">Price and fuel</p>
+      </section>
+      <section class="wz-step" data-title="Price, material and fuel" hidden>
       <div class="seg seg-sm js-basis" role="group" aria-label="Client pays"><button type="button" class="seg-btn on" data-v="trip">One load · one price</button><button type="button" class="seg-btn" data-v="count">Paid per trip</button></div>
       <input type="hidden" name="payBasis" value="trip" />
       <div class="grid g2 js-one" style="margin-top:10px">
@@ -1480,7 +1484,7 @@ function viewNewJob() {
         <label class="check" style="grid-column:1/-1"><input type="checkbox" name="clientFuel" value="1" checked /> Client gives the fuel</label>
         <label class="lbl" style="grid-column:1/-1">Fuel the client gave (UGX)<input class="field" name="clientFuelUgx" inputmode="numeric" placeholder="Optional · for the record" /></label>
       </div>
-      <p class="form-step">Material</p>
+      <p class="ns-h">Material</p>
       <div class="seg seg-sm js-matby" role="group" aria-label="Material paid by"><button type="button" class="seg-btn on" data-v="client">Client's material</button><button type="button" class="seg-btn" data-v="us">Conacrew buys it</button></div>
       <input type="hidden" name="materialBy" value="client" />
       <label class="lbl js-matcost" hidden style="margin-top:10px">Material cost (UGX)<input class="field js-nl-mat" name="materialCostUgx" inputmode="numeric" placeholder="What we pay at the quarry" /></label>
@@ -1490,7 +1494,8 @@ function viewNewJob() {
         <label class="lbl">Fuel cost (UGX)<input class="field js-fuel" name="fuelCostUgx" readonly placeholder="Worked out" /></label>
       </div>
       <div class="pb-preview js-nl-profit"></div>
-      <button class="btn btn-primary wide" style="margin-top:16px">Save load</button>
+      </section>
+      <div class="wz-nav"><button type="button" class="btn btn-ghost js-wzback" hidden>‹ Back</button><button type="button" class="btn btn-primary js-wznext">Next ›</button><button class="btn btn-primary js-wzsave" hidden>Save load</button></div>
     </form>`;
 }
 
@@ -2651,6 +2656,7 @@ function bars(list, tone, dir) {
 }
 function moneySeenBase() { try { return localStorage.getItem("moneySeen") || ""; } catch (e) { return ""; } }
 function viewMoneyHome(tag) {
+  // one clear answer first (profit), then two buttons, then a few tiles; details only on tap
   const period = sessionStorage.getItem("flowPeriod") || "month";
   if (tag) sessionStorage.setItem("flowBiz", tag);
   const biz = sessionStorage.getItem("flowBiz") || "";
@@ -2659,49 +2665,50 @@ function viewMoneyHome(tag) {
   const t = rows.filter(countsInTotals);
   const pl = plOf(rows), all = plOf(flowRows(biz, "", "all", "")), cap = capitalOf(biz);
   const roi = cap ? Math.round(((all.profit) / cap) * 100) : null;
-  const grp = (dir, fn, names) => { const m = {}; t.filter((c) => c.direction === dir).forEach((c) => { const k = fn(c); (m[k] = m[k] || { k, amt: 0, n: 0 }); m[k].amt += c.amountUgx || 0; m[k].n++; }); return Object.values(m).map((x) => ({ ...x, name: groupName(dir, x.k) })).sort((a, b) => b.amt - a.amt); };
-  // what others entered since you last looked
+  const grp = (dir, fn) => { const m = {}; t.filter((c) => c.direction === dir).forEach((c) => { const k = fn(c); (m[k] = m[k] || { k, amt: 0, n: 0 }); m[k].amt += c.amountUgx || 0; m[k].n++; }); return Object.values(m).map((x) => ({ ...x, name: groupName(dir, x.k) })).sort((a, b) => b.amt - a.amt); };
   const base = moneySeenBase(), me = DATA.me.id;
   const fresh = flowRows("", "", "all", "").filter((c) => c.at && c.byId && c.byId !== me && (!base || c.at > base));
   const byWho = {}; fresh.forEach((c) => { byWho[c.by] = (byWho[c.by] || 0) + 1; });
-  const fin = sumOf(fresh.filter(countsInTotals), (c) => c.direction === "in"), fout = sumOf(fresh.filter(countsInTotals), (c) => c.direction === "out");
   const who = Object.keys(byWho);
   const o = moneyOutThere(biz), s2 = (a) => a.reduce((x, y) => x + (y.amt || 0), 0);
-  const isMain = DATA.me.role === "admin" && !DATA.me.assistant;
+  const view = sessionStorage.getItem("mhView") === "in" ? "in" : "out";
+  const list = view === "in" ? grp("in", inGroup) : grp("out", outGroup);
+  const fa = fuelAlerts().length, tw = taxWaiting();
   return `
     <div class="row keep" style="align-items:center"><h1 class="no-sub" style="margin:0">Money</h1>
       <select class="field js-flow mh-period" data-k="flowPeriod" aria-label="Period">${[["week", "This week"], ["month", "This month"], ["lastmonth", "Last month"], ["quarter", "This quarter"], ["year", "This year"], ["all", "All time"]].map(([k, l]) => `<option value="${k}" ${period === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="seg seg-sm" style="margin-top:10px">${[["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Office"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
-    ${fresh.length ? `<a class="mh-new" href="#money-tx" data-newonly="1"><div><b>${who.length === 1 ? esc(who[0]) + " added " + fresh.length + " entr" + (fresh.length === 1 ? "y" : "ies") : fresh.length + " new entries · " + who.map((w) => esc(w) + " " + byWho[w]).join(", ")}</b><small>Since you last looked${fout ? " · " + ugx(fout) + " out" : ""}${fin ? " · " + ugx(fin) + " in" : ""}</small></div><i>See ›</i></a>` : ""}
+    ${fresh.length ? `<a class="mh-new" href="#money-tx" data-newonly="1"><div><b>${who.length === 1 ? esc(who[0]) + " added " + fresh.length + " entr" + (fresh.length === 1 ? "y" : "ies") : fresh.length + " new entries"}</b><small>Since you last looked</small></div><i>See ›</i></a>` : ""}
     ${moneyNeedsYou()}
-    <div class="mh-k2">
-      <a class="mh-k" href="#money-tx" data-dirgo="in"><span>Money in</span><b class="pos">${ugx(pl.inn)}</b><em>›</em></a>
-      <a class="mh-k" href="#money-tx" data-dirgo="out"><span>Money out</span><b class="neg">${ugx(pl.out)}</b><em>›</em></a>
+    <div class="card mx-hero">
+      <span class="mx-lbl">${pl.profit < 0 ? "Loss" : "Profit"} · ${esc(plabel.toLowerCase())}</span>
+      <b class="mx-big ${pl.profit < 0 ? "neg" : "pos"}">${signed(pl.profit)}</b>
+      <div class="mx-io">
+        <a href="#money-tx" data-dirgo="in"><span>Money in</span><b class="pos">${ugx(pl.inn)}</b></a>
+        <a href="#money-tx" data-dirgo="out"><span>Money out</span><b class="neg">${ugx(pl.out)}</b></a>
+      </div>
+      <details class="mx-how"><summary>How it adds up</summary>
+        <div class="pl-line"><span>Money in</span><b>${ugx(pl.inn)}</b></div>
+        <button type="button" class="pl-line js-mclass" data-c="job"><span>− Job costs <small>fuel, material, cane, trip pay…</small></span><b class="neg">${ugx(pl.job)}</b></button>
+        <div class="pl-line pl-sub"><span>= Made on jobs</span><b class="${pl.made < 0 ? "neg" : "pos"}">${signed(pl.made)}</b></div>
+        <button type="button" class="pl-line js-mclass" data-c="running"><span>− Running costs <small>repairs, papers, monthly pay, office…</small></span><b class="neg">${ugx(pl.run)}</b></button>
+        <div class="pl-line pl-tot"><span>= ${pl.profit < 0 ? "Loss" : "Profit"}</span><b class="${pl.profit < 0 ? "neg" : "pos"}">${signed(pl.profit)}</b></div>
+        ${pl.inv ? `<button type="button" class="pl-line js-mclass" data-c="invest"><span>Investments <small>not in profit · added to capital</small></span><b class="gold-t">${ugx(pl.inv)}</b></button>` : ""}
+      </details>
     </div>
-    <div class="card mh-pl">
-      <div class="mh-plh"><b>Profit · ${esc(plabel.toLowerCase())}</b></div>
-      <div class="pl-line"><span>Money in</span><b>${ugx(pl.inn)}</b></div>
-      <button type="button" class="pl-line js-mclass" data-c="job"><span>− Job costs <small>fuel, material, cane, trip pay…</small></span><b class="neg">${ugx(pl.job)}</b></button>
-      <div class="pl-line pl-sub"><span>= Made on jobs</span><b class="${pl.made < 0 ? "neg" : "pos"}">${signed(pl.made)}</b></div>
-      <button type="button" class="pl-line js-mclass" data-c="running"><span>− Running costs <small>repairs, papers, monthly pay, office…</small></span><b class="neg">${ugx(pl.run)}</b></button>
-      <div class="pl-line pl-tot"><span>= ${pl.profit < 0 ? "Loss" : "Profit"}</span><b class="${pl.profit < 0 ? "neg" : "pos"}">${signed(pl.profit)}</b></div>
-      ${pl.inv ? `<button type="button" class="pl-line js-mclass" data-c="invest"><span>Investments <small>not in profit · added to capital</small></span><b class="gold-t">${ugx(pl.inv)}</b></button>` : ""}
+    <div class="mx-add"><button type="button" class="btn btn-primary" id="moneyIn">＋ Money in</button><button type="button" class="btn btn-primary mx-exp js-newexpense">＋ Expense</button></div>
+    <div class="mx-tiles">
+      <a class="card mx-t" href="#money-adv"><span>With the team</span><b class="gold-t">${ugx(s2(o.holding))}</b><small>Floats</small></a>
+      <a class="card mx-t" href="#money-owed"><span>Clients owe us</span><b class="pos">${ugx(s2(o.owedUs))}</b><small>To collect</small></a>
+      <a class="card mx-t" href="#money-pay"><span>We owe</span><b class="neg">${ugx(s2(o.weOwe) + s2(o.payWait))}</b><small>Pay, sellers, requests</small></a>
+      <a class="card mx-t" href="#money-capital"><span>Return on capital</span><b class="${roi == null ? "" : roi < 0 ? "neg" : "pos"}">${roi == null ? "Add capital" : (roi < 0 ? "−" + Math.abs(roi) : roi) + "%"}</b><small>${ugx(cap + all.inv)} put in</small></a>
     </div>
-    ${isMain || DATA.me.role === "admin" ? `<a class="card mh-roi" href="#money-capital"><div><span class="eyebrow">Capital put in${biz ? " · " + esc(BIZ_LABEL[biz] || "") : ""}</span><b>${ugx(cap + all.inv)}</b></div><div style="text-align:right"><span class="eyebrow">Return so far</span><b class="${roi == null ? "" : roi < 0 ? "neg" : "pos"}">${roi == null ? "Add capital ›" : (roi < 0 ? "−" + Math.abs(roi) : roi) + "%"}</b></div></a>` : ""}
-    <div class="mh-sec"><b>Where it went</b><span>tap to see entries</span></div>
-    <div class="card mh-box">${bars(grp("out", outGroup), "var(--clay,#ff6b6b)", "out")}</div>
-    <div class="mh-sec"><b>Where it came from</b></div>
-    <div class="card mh-box">${bars(grp("in", inGroup), "var(--leaf,#3ddc84)", "in")}</div>
-    <div class="mh-sec"><b>Money still out there</b></div>
-    <div class="card mh-box">
-      <a class="mbar mbar-link" href="#money-adv"><div class="mbar-r"><span>With the team <small>(floats)</small></span><b class="gold-t">${ugx(s2(o.holding))}</b></div></a>
-      <a class="mbar mbar-link" href="#money-owed"><div class="mbar-r"><span>Clients owe us</span><b class="pos">${ugx(s2(o.owedUs))}</b></div></a>
-      <a class="mbar mbar-link" href="#money-pay"><div class="mbar-r"><span>We owe <small>(pay, sellers, requests)</small></span><b class="neg">${ugx(s2(o.weOwe) + s2(o.payWait))}</b></div></a>
+    <div class="card mx-where">
+      <div class="seg seg-sm"><button type="button" class="seg-btn ${view === "out" ? "on" : ""}" data-mhview="out">Where it went</button><button type="button" class="seg-btn ${view === "in" ? "on" : ""}" data-mhview="in">Where it came from</button></div>
+      <div style="margin-top:8px">${bars(list.slice(0, 6), view === "in" ? "var(--leaf,#3ddc84)" : "var(--clay,#ff6b6b)", view)}</div>
+      ${list.length > 6 ? `<a class="muted mx-more" href="#money-tx" data-dirgo="${view}">See all ${list.length} ›</a>` : ""}
     </div>
-    <div class="grid g2" style="margin-top:12px">
-      <button type="button" class="btn btn-primary" id="moneyIn">＋ Money in</button>
-      <a class="btn btn-ghost" href="#money-tx">All entries ›</a>
-    </div>`;
+    <div class="mx-links"><a href="#money-tx">All entries ›</a><a href="#money-profit">Profit by truck &amp; load${fa ? ` <span class="attn-n">${fa}</span>` : ""} ›</a><a href="#money-tax">Tax${tw ? ` <span class="attn-n">${tw}</span>` : ""} ›</a></div>`;
 }
 function viewEntries() {
   const period = sessionStorage.getItem("flowPeriod") || "month";
@@ -2747,16 +2754,18 @@ function viewEntries() {
       </div></details>`;
   };
   return `
-    <div class="row keep" style="align-items:center"><h1 style="margin:0">Entries</h1><button type="button" class="btn btn-ghost btn-sm" id="flowPdf">⬇ PDF</button></div>
+    <div class="row keep" style="align-items:center"><h1 style="margin:0">Entries</h1><span class="mx-eh"><button type="button" class="btn btn-primary btn-sm js-newexpense">＋ Expense</button><button type="button" class="btn btn-ghost btn-sm" id="flowPdf">⬇ PDF</button></span></div>
     <div class="flow-filters" style="margin-top:10px">
       <select class="field js-flow" data-k="flowPeriod" aria-label="Period">${[["week", "This week"], ["month", "This month"], ["lastmonth", "Last month"], ["quarter", "This quarter"], ["year", "This year"], ["all", "All time"], ["custom", "Custom dates"]].map(([k, l]) => `<option value="${k}" ${period === k ? "selected" : ""}>${l}</option>`).join("")}</select>
       ${period === "custom" ? `<input class="field js-flow" type="date" data-k="flowFrom" value="${sessionStorage.getItem("flowFrom") || ""}" /><input class="field js-flow" type="date" data-k="flowTo" value="${sessionStorage.getItem("flowTo") || ""}" />` : ""}
       <input class="field js-flow" data-k="flowQ" placeholder="Search" value="${esc(sessionStorage.getItem("flowQ") || "")}" />
     </div>
     ${active.length ? `<div class="chips">${active.map(([k, l]) => `<button type="button" class="chip-b on js-mclear" data-mk="${k}">${esc(l)} ✕</button>`).join("")}</div>` : ""}
-    <div class="chips">${chip("mWho", "", "Everyone")}${people.map((p) => chip("mWho", p, p)).join("")}</div>
-    <div class="chips">${chip("mDir", "", "All")}${chip("mDir", "in", "In")}${chip("mDir", "out", "Out")}${chip("mDir", "move", "Float moves")}</div>
-    <div class="seg seg-sm" style="margin-top:8px">${[["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Office"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
+    <details class="mx-filters" ${sessionStorage.getItem("mxF") === "1" ? "open" : ""}><summary>Filters${[whoF, dir, biz].filter(Boolean).length ? ` <span class="attn-n">${[whoF, dir, biz].filter(Boolean).length}</span>` : ""}</summary>
+    <p class="ns-h">Business</p><div class="seg seg-sm">${[["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Office"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
+    <p class="ns-h">In or out</p><div class="chips">${chip("mDir", "", "All")}${chip("mDir", "in", "In")}${chip("mDir", "out", "Out")}${chip("mDir", "move", "Float moves")}</div>
+    <p class="ns-h">Entered by</p><div class="chips">${chip("mWho", "", "Everyone")}${people.map((p) => chip("mWho", p, p)).join("")}</div>
+    </details>
     <div class="ent-sum"><span>${rows.length} entr${rows.length === 1 ? "y" : "ies"} · ${esc(plabel.toLowerCase())}</span><span>${inn ? `<b class="pos">+${ugx(inn)}</b>` : ""}${inn && out ? " · " : ""}${out ? `<b class="neg">−${ugx(out)}</b>` : ""}</span></div>
     ${days.length ? days.map((d) => `<div class="day-head"><b>${fmtDay(d.d)}</b><span>${d.i ? `<span class="pos">+${ugx(d.i)}</span>` : ""}${d.i && d.o ? " · " : ""}${d.o ? `<span class="neg">−${ugx(d.o)}</span>` : ""}</span></div>${d.rows.map(card).join("")}`).join("") : `<div class="card item muted" style="margin-top:8px">Nothing here${newOnly ? " — you're up to date" : ""}.</div>`}
     ${rows.length > Number(sessionStorage.getItem("flowShow") || 150) ? `<button type="button" class="btn btn-ghost wide" id="flowMore" style="margin-top:10px">Show more</button>` : ""}`;
@@ -2792,19 +2801,89 @@ function bindMoney2() {
   document.querySelectorAll(".js-invest").forEach((x) => { x.onchange = () => act("set_invest", { id: x.dataset.id, on: x.checked ? "1" : "" }).catch(() => {}); });
   document.querySelectorAll(".js-delcap").forEach((b) => { b.onclick = async () => { if (!confirm("Delete this capital entry?")) return; try { await act("delete_capital", { id: b.dataset.id }); } catch (e) {} }; });
   const mi = document.getElementById("moneyIn");
-  if (mi) mi.onclick = openMoneyIn;
+  if (mi) mi.onclick = () => openMoneyIn();
   const hm = document.getElementById("homeMoneyIn");
-  if (hm) hm.onclick = openMoneyIn;
+  if (hm) hm.onclick = () => openMoneyIn();
 }
-function openMoneyIn() {
+// ═════════════ Clean money forms (Money in, Expense) ═════════════
+function chipSet(name, opts, val) {
+  return `<div class="cs" data-name="${name}" role="group">${opts.map(([k, l]) => `<button type="button" class="cs-b ${k === val ? "on" : ""}" data-v="${esc(k)}" aria-pressed="${k === val}">${esc(l)}</button>`).join("")}</div><input type="hidden" name="${name}" value="${esc(val)}" />`;
+}
+function bindChips(root, onChange) {
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest(".cs-b"); if (!b) return;
+    const box = b.closest(".cs"), name = box.dataset.name;
+    box.querySelectorAll(".cs-b").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+    const inp = root.querySelector(`input[type=hidden][name="${name}"]`); if (inp) inp.value = b.dataset.v;
+    if (onChange) onChange(name, b.dataset.v);
+  });
+}
+function nsDate(day) {
+  const t = todayYmd(), d = day && day <= t ? day : t;
+  return `<label class="lbl ns-date">Date<input class="field" type="date" name="date" value="${d}" max="${t}" required /></label>`;
+}
+function openMoneyIn(opts) {
+  const o = opts || {}, biz = sessionStorage.getItem("flowBiz") || "";
+  const tag = o.tag || (["trucking", "sugarcane", "passion", "overhead"].includes(biz) ? biz : "trucking");
   openSheet({ title: "Money in", sub: "Money that isn't a load, cane or fruit sale",
-    body: `<div class="grid g2"><label class="lbl" style="grid-column:1/-1">What is it for<input class="field" name="note" required placeholder="e.g. Truck hired for a day, scrap sold, refund" /></label>
-      <label class="lbl">Amount (UGX)<input class="field" name="amountUgx" inputmode="numeric" required /></label>
-      <label class="lbl">Business<select class="field" name="tag"><option value="trucking">Fleet</option><option value="sugarcane">Cane</option><option value="passion">Passion</option><option value="overhead">Office</option></select></label>
-      <label class="lbl">From whom<input class="field" name="from" placeholder="Optional" /></label>
-      <label class="lbl">How it came in<select class="field" name="method"><option value="cash">Cash</option><option value="mobile_money">Mobile money</option><option value="bank">Bank transfer</option></select></label>
-      ${dateField("date", "Date")}</div>`,
-    submit: "Save", onSubmit: async (fd) => { await act("add_income", fd); toast("Money in saved"); } });
+    body: `<label class="ns-amt"><span>Amount</span><span class="ns-amt-row"><input class="field ns-big" name="amountUgx" inputmode="numeric" required placeholder="0" autocomplete="off" /><em>UGX</em></span></label>
+      <p class="ns-h">Business</p>${chipSet("tag", [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Office"]], tag)}
+      <label class="lbl ns-f">What is it for<input class="field" name="note" required placeholder="e.g. Truck hired for a day, scrap sold" /></label>
+      <label class="lbl ns-f">From whom <span class="muted">(optional)</span><input class="field" name="from" /></label>
+      <p class="ns-h">How it came in</p>${chipSet("method", [["cash", "Cash"], ["mobile_money", "Mobile money"], ["bank", "Bank"]], "cash")}
+      ${nsDate(o.day)}`,
+    submit: "Save money in", onSubmit: async (fd) => { await act("add_income", fd); toast("Money in saved"); } });
+  const sh = document.getElementById("sheet"); if (!sh) return;
+  bindChips(sh); setTimeout(() => { const a = sh.querySelector("[name=amountUgx]"); if (a) a.focus(); }, 60);
+}
+function openExpense(opts) {
+  const o = opts || {}, biz = sessionStorage.getItem("flowBiz") || "";
+  let tag = o.tag || (["trucking", "sugarcane", "passion"].includes(biz) ? biz : "trucking");
+  const cats = (t) => chipSet("activity", FUND_FOR[t], FUND_FOR[t][0][0]);
+  const links = (t) => `${t === "trucking" ? `<label class="lbl">Truck<select class="field" name="truckId"><option value="">— No truck —</option>${(DATA.trucks || []).map((x) => `<option value="${esc(x.id)}">${esc(x.plate)}</option>`).join("")}</select></label>` : ""}${linkSelect(t)}`;
+  openSheet({ title: "Expense", sub: "Money paid out",
+    body: `<label class="ns-amt"><span>Amount</span><span class="ns-amt-row"><input class="field ns-big" name="amountUgx" inputmode="numeric" required placeholder="0" autocomplete="off" /><em>UGX</em></span></label>
+      <p class="ns-h">Business</p>${chipSet("tag", [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"]], tag)}
+      <p class="ns-h">What for</p><div class="js-cats">${cats(tag)}</div>
+      <label class="lbl ns-f">Paid to<input class="field" name="payeeName" required placeholder="Person or shop" /></label>
+      <p class="ns-h">How it was paid</p>${chipSet("method", [["cash", "Cash"], ["mtn_momo", "MTN MoMo"], ["airtel_money", "Airtel Money"], ["bank", "Bank"]], "cash")}
+      <div class="grid g2 ns-f js-mm" style="display:none"><label class="lbl">Mobile money number<input class="field" name="payeePhone" inputmode="tel" placeholder="07XX XXX XXX" /></label><label class="lbl">Transaction ID <span class="muted">(optional)</span><input class="field js-mref" name="reference" /></label></div>
+      <div class="grid g2 ns-f js-bank" style="display:none"><label class="lbl">Bank<input class="field" name="bankName" placeholder="e.g. Stanbic" /></label><label class="lbl">Account number<input class="field" name="bankAccount" inputmode="numeric" /></label></div>
+      ${nsDate(o.day)}
+      <details class="ns-more"><summary>More details <span class="muted">(optional)</span></summary>
+        <div class="grid g2 js-links" style="margin-top:8px">${links(tag)}</div>
+        <label class="lbl ns-f">Receipt no.<input class="field js-ref2" name="reference" placeholder="From the receipt" /></label>
+        ${efrisFields()}
+        <label class="lbl ns-f">Note<input class="field" name="note" /></label>
+      </details>
+      <input type="hidden" name="payee" value="1" />`,
+    submit: "Save expense", onSubmit: async (fd) => { await act("add_cash", { ...fd, direction: "out", category: fd.activity, payee: "1" }); toast("Expense saved"); } });
+  const sh = document.getElementById("sheet"); if (!sh) return;
+  const form = sh.querySelector("form");
+  const syncMethod = (m) => {
+    const mm = form.querySelector(".js-mm"), bk = form.querySelector(".js-bank");
+    const isMm = m === "mtn_momo" || m === "airtel_money", isBk = m === "bank";
+    mm.style.display = isMm ? "" : "none"; bk.style.display = isBk ? "" : "none";
+    mm.querySelectorAll("input").forEach((i) => { i.disabled = !isMm; }); bk.querySelectorAll("input").forEach((i) => { i.disabled = !isBk; i.required = isBk; });
+    form.querySelector("[name=payeePhone]").required = isMm;
+    form.querySelector(".js-ref2").disabled = isMm; // one reference field at a time
+  };
+  // paying a cane seller for a buy: fill the seller and the price
+  const fillSeller = () => {
+    const cb = form.querySelector("[name=caneBuyId]");
+    if (form.tag.value !== "sugarcane" || form.activity.value !== "buy" || !cb || !cb.value) return;
+    const b = (DATA.caneBuys || []).find((x) => x.id === cb.value), s = b && (DATA.sellers || []).find((x) => x.id === b.sellerId);
+    if (s) form.payeeName.value = s.name;
+    if (b && b.buyPriceUgx && !form.amountUgx.value) form.amountUgx.value = b.buyPriceUgx;
+  };
+  bindChips(sh, (name, v) => {
+    if (name === "tag") { form.querySelector(".js-cats").innerHTML = cats(v); form.querySelector(".js-links").innerHTML = links(v); }
+    if (name === "method") syncMethod(v);
+    fillSeller();
+  });
+  form.addEventListener("change", (e) => { if (e.target.name === "caneBuyId") fillSeller(); });
+  syncMethod("cash");
+  setTimeout(() => { const a = form.querySelector("[name=amountUgx]"); if (a) a.focus(); }, 60);
 }
 function viewMoney(tag, mode) {
   const tx = mode === "tx";
@@ -3090,7 +3169,7 @@ function calPanel(book, st) {
   const BN = { fleet: "Fleet", cane: "Cane", passion: "Passion fruit" };
   const groups = ["fleet", "cane", "passion"].map((z) => [z, b.ev.filter((e) => e.biz === z)]).filter(([, l]) => l.length);
   const adds = [];
-  if (scope === "all") { adds.push(["#trucks-new", "＋ Load"]); if (k <= st.today) adds.push(["#cane-new", "＋ Cane buy"], ["money-in", "＋ Money in"]); }
+  if (scope === "all") { adds.push(["#trucks-new", "＋ Load"]); if (k <= st.today) adds.push(["#cane-new", "＋ Cane buy"], ["money-in", "＋ Money in"], ["expense", "＋ Expense"]); }
   if (scope === "cane" && k <= st.today) adds.push(["#cane-new", "＋ New buy"], ["#cane-sell", "＋ Sale"]);
   if (scope === "passion" && k <= st.today) adds.push(["#field", "＋ Work"], ["#passion-sell", "＋ Sale"]);
   return `<div class="cal-ph"><div><span class="cal-when ${k < st.today ? "past" : "up"}">${when}</span><h2>${d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</h2></div>
@@ -3098,7 +3177,7 @@ function calPanel(book, st) {
     ${groups.map(([z, l]) => `<div class="cal-sec"><b class="cal-sec-h ${z}">${BN[z]}</b>${l.map((e) => `<a class="do-line ${z}" href="${e.href}"><span class="do-bar"></span><span class="do-t"><b>${esc(e.title)}</b>${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span>${e.status ? badge(e.status) : ""}</a>`).join("")}</div>`).join("")}
     ${b.money.length ? `<div class="cal-sec"><b class="cal-sec-h">Money · in ${ugx(inn)} · out ${ugx(out)}</b>${b.money.map((c) => `<a class="do-money" href="#money-tx"><span><b>${esc(c.note || catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Spending"))}</b><small>${esc(catLabel(c.tag, c.category) || "")}${c.payeeName ? " · " + esc(c.payeeName) : ""}</small></span><b class="${c.direction === "in" ? "pos" : "neg"}">${c.direction === "in" ? "+" : "−"}${ugx(c.amountUgx)}</b></a>`).join("")}</div>` : ""}
     ${!groups.length && !b.money.length ? `<p class="muted cal-empty">${k < st.today ? "Nothing was recorded on this day." : "Nothing planned yet."}</p>` : ""}
-    ${adds.length ? `<div class="cal-adds">${adds.map(([h, t]) => h === "money-in" ? `<button type="button" class="btn btn-ghost js-calmoney" data-day="${k}">${t}</button>` : `<a class="btn btn-ghost js-caladd" data-day="${k}" href="${h}">${t}</a>`).join("")}</div>` : ""}
+    ${adds.length ? `<div class="cal-adds">${adds.map(([h, t]) => h === "expense" ? `<button type="button" class="btn btn-ghost js-calexp" data-day="${k}">${t}</button>` : h === "money-in" ? `<button type="button" class="btn btn-ghost js-calmoney" data-day="${k}">${t}</button>` : `<a class="btn btn-ghost js-caladd" data-day="${k}" href="${h}">${t}</a>`).join("")}</div>` : ""}
     <p class="muted cal-note">Looking only: opening a day doesn't change any totals.</p>`;
 }
 function calBody() {
@@ -3133,8 +3212,9 @@ function bindCal() {
   const move = (n) => { const st = calState(), a = calDate(st.anchor); if (st.mode === "month") a.setMonth(a.getMonth() + n, 1); else a.setDate(a.getDate() + 7 * n); sessionStorage.setItem("calAnchor", calYmd(a)); redraw(); };
   const setMode = (m) => { const st = calState(); sessionStorage.setItem("calMode", m); sessionStorage.setItem("calAnchor", st.day); redraw(); };
   wrap.onclick = (e) => {
-    const t = e.target.closest("[data-day],[data-calmove],[data-calmode],.js-calmoney"); if (!t) return;
-    if (t.classList.contains("js-calmoney")) { const day = t.dataset.day; openMoneyIn(); const inp = document.querySelector("#sheet input[name=date]"); if (inp) inp.value = day; return; }
+    const t = e.target.closest(".js-calmoney,.js-calexp,.js-caladd,[data-day],[data-calmove],[data-calmode]"); if (!t) return;
+    if (t.classList.contains("js-calmoney")) return openMoneyIn({ day: t.dataset.day });
+    if (t.classList.contains("js-calexp")) return openExpense({ day: t.dataset.day });
     if (t.classList.contains("js-caladd")) { sessionStorage.setItem("calDate", t.dataset.day); return; }
     if (t.dataset.calmove) return move(Number(t.dataset.calmove));
     if (t.dataset.calmode) return setMode(t.dataset.calmode);
@@ -3150,6 +3230,31 @@ function bindCal() {
     if (dy > 50 && Math.abs(dy) > Math.abs(dx) * 1.3 && mode === "week") return setMode("month");
     if (dy < -50 && Math.abs(dy) > Math.abs(dx) * 1.3 && mode === "month") return setMode("week");
   }, { passive: true });
+}
+// step-by-step form: one section at a time; Next checks the section before moving on
+function bindWizard() {
+  document.querySelectorAll("form.wz").forEach((form) => {
+    if (form.dataset.wz) return; form.dataset.wz = "1";
+    const steps = [...form.querySelectorAll(".wz-step")]; let at = 0;
+    const show = (n) => {
+      at = Math.max(0, Math.min(steps.length - 1, n));
+      steps.forEach((st, i) => { st.hidden = i !== at; });
+      form.querySelector(".js-wzn").textContent = `Step ${at + 1} of ${steps.length}`;
+      form.querySelector(".js-wzt").textContent = steps[at].dataset.title;
+      form.querySelector(".wz-bar i").style.width = ((at + 1) / steps.length) * 100 + "%";
+      form.querySelector(".js-wzback").hidden = at === 0;
+      form.querySelector(".js-wznext").hidden = at === steps.length - 1;
+      form.querySelector(".js-wzsave").hidden = at !== steps.length - 1;
+      setTimeout(() => window.dispatchEvent(new Event("resize")), 30); // the map sizes itself when its step shows
+      const top = form.getBoundingClientRect().top; if (top < 0) window.scrollBy({ top: top - 80 });
+    };
+    const ok = (st) => { for (const el of st.querySelectorAll("input, select, textarea")) { if (el.disabled || el.type === "hidden" || el.offsetParent === null) continue; if (!el.checkValidity()) { el.reportValidity(); return false; } } return true; };
+    form.querySelector(".js-wznext").onclick = () => { if (ok(steps[at])) show(at + 1); };
+    form.querySelector(".js-wzback").onclick = () => show(at - 1);
+    form.addEventListener("invalid", (e) => { const i = steps.indexOf(e.target.closest(".wz-step")); if (i >= 0 && i !== at) show(i); }, true);
+    form.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && at < steps.length - 1) { e.preventDefault(); if (ok(steps[at])) show(at + 1); } });
+    show(0);
+  });
 }
 // a form opened from a calendar day starts on that day
 function applyCalDate() {
@@ -3246,7 +3351,7 @@ function viewHome() {
       <a class="btn btn-primary" href="#trucks-new">＋ Load</a>
       <a class="btn btn-primary" href="#cane-new">＋ Cane buy</a>
       <button type="button" class="btn btn-ghost" id="homeMoneyIn">＋ Money in</button>
-      <a class="btn btn-ghost" href="#money-spend">＋ Expense</a>
+      <button type="button" class="btn btn-ghost js-newexpense">＋ Expense</button>
       <a class="btn btn-ghost" href="#cane-sell">＋ Cane sale</a>
       <a class="btn btn-ghost" href="#passion-sell">＋ Fruit sale</a>
       <a class="btn btn-ghost" href="#trucks-work">＋ Task</a>
@@ -4084,31 +4189,7 @@ function fundSelect(tag, noPayee, need) {
 
 // Money › Spend (admin): every shilling out across businesses, plus office-paid-directly
 function spendCard() {
-  const formBiz = sessionStorage.getItem("spendForm") || "trucking";
-  const open = sessionStorage.getItem("openSpend") === "1";
-  return `
-    <details class="card team-row js-spendcard" style="margin-top:12px" ${open ? "open" : ""}>
-      <summary><div class="avatar">＋</div><div style="flex:1"><b>Record spending</b></div></summary>
-      <form data-form="spend" style="margin-top:12px">
-        <input type="hidden" name="payee" value="1" />
-        <div class="seg seg-sm" style="margin-bottom:10px">${["trucking", "sugarcane", "passion"].map((t) => `<button type="button" class="seg-btn ${formBiz === t ? "on" : ""}" data-spendform="${t}">${BIZ_LABEL[t]}</button>`).join("")}</div>
-        <input type="hidden" name="tag" value="${formBiz}" />
-        <div class="grid g2">
-          <label class="lbl">Category<select class="field" name="activity">${FUND_FOR[formBiz].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
-          <label class="lbl">Amount (UGX)<input class="field" name="amountUgx" required inputmode="numeric" placeholder="0" /></label>
-        </div>
-        <div class="grid g2" style="margin-top:10px">
-          ${formBiz === "trucking" ? `<label class="lbl">Truck (optional)<select class="field" name="truckId"><option value="">— No truck —</option>${(DATA.trucks || []).map((t) => `<option value="${esc(t.id)}">${esc(t.plate)}</option>`).join("")}</select></label>` : ""}
-          ${linkSelect(formBiz)}
-        </div>
-        <div class="grid g2" style="margin-top:10px">${dateField()}</div>
-        <p class="form-step">Who was paid?</p>
-        ${payeeFields("spend", {}, { efris: true })}
-        <label class="lbl" style="margin-top:10px">Note (optional)<input class="field" name="note" /></label>
-        <button class="btn btn-primary wide" style="margin-top:12px">Save</button>
-      </form>
-    </details>
-`;
+  return `<button type="button" class="btn btn-primary wide js-newexpense" style="margin-top:12px">＋ Record an expense</button>`;
 }
 // ───────────── Money › Tax (EFRIS-ready records) ─────────────
 const NO_EFRIS_CATS = ["unaccounted", "moved", "employee_pay"];
@@ -5048,6 +5129,11 @@ function viewPL(mode) {
 }
 
 function bind() {
+  bindWizard();
+  document.querySelectorAll(".js-newexpense").forEach((b) => { b.onclick = () => openExpense({ day: b.dataset.day }); });
+  document.querySelectorAll("[data-mhview]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("mhView", b.dataset.mhview); route(); }; });
+  document.querySelectorAll(".mx-filters").forEach((d) => { d.ontoggle = () => sessionStorage.setItem("mxF", d.open ? "1" : "0"); });
+  if (sessionStorage.getItem("openExpense") === "1") { sessionStorage.removeItem("openExpense"); setTimeout(() => openExpense(), 0); }
   bindCal();
   applyCalDate();
   bindBookings();
