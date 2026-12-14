@@ -2783,7 +2783,12 @@ function bindMoney2() {
   document.querySelectorAll(".js-invest").forEach((x) => { x.onchange = () => act("set_invest", { id: x.dataset.id, on: x.checked ? "1" : "" }).catch(() => {}); });
   document.querySelectorAll(".js-delcap").forEach((b) => { b.onclick = async () => { if (!confirm("Delete this capital entry?")) return; try { await act("delete_capital", { id: b.dataset.id }); } catch (e) {} }; });
   const mi = document.getElementById("moneyIn");
-  if (mi) mi.onclick = () => openSheet({ title: "Money in", sub: "Money that isn't a load, cane or fruit sale",
+  if (mi) mi.onclick = openMoneyIn;
+  const hm = document.getElementById("homeMoneyIn");
+  if (hm) hm.onclick = openMoneyIn;
+}
+function openMoneyIn() {
+  openSheet({ title: "Money in", sub: "Money that isn't a load, cane or fruit sale",
     body: `<div class="grid g2"><label class="lbl" style="grid-column:1/-1">What is it for<input class="field" name="note" required placeholder="e.g. Truck hired for a day, scrap sold, refund" /></label>
       <label class="lbl">Amount (UGX)<input class="field" name="amountUgx" inputmode="numeric" required /></label>
       <label class="lbl">Business<select class="field" name="tag"><option value="trucking">Fleet</option><option value="sugarcane">Cane</option><option value="passion">Passion</option><option value="overhead">Office</option></select></label>
@@ -2988,9 +2993,11 @@ async function moneyPdf() {
 
 // ───────────── Admin Home: what needs you today ─────────────
 function viewHome() {
+  // Daily Ops: today first (jobs and money), then what needs you, the week, and each business
   const now = new Date();
   const hr = now.getHours();
   const hello = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+  const [mFrom, td] = periodRange("month");
   const req = { trucking: openRequests("trucking").length, sugarcane: openRequests("sugarcane").length, passion: openRequests("passion").length };
   const replies = (DATA.fleetTasks || []).filter((t) => t.status === "done").length;
   const phones = DATA.me.assistant ? 0 : phonesWaiting();
@@ -3006,42 +3013,108 @@ function viewHome() {
   if (bkN) attn.push(["#trucks-book", "gold", `${bkN} client booking${bkN > 1 ? "s" : ""} to answer`, "Fleet"]);
   if (payN) attn.push(["#money-pay", "purple", `${payN} payment${payN > 1 ? "s" : ""} waiting`, "Payroll"]);
   (DATA.alerts || []).forEach((a) => attn.push([a.href || "#trucks", a.tone === "bad" ? "red" : "gold", a.text, ""]));
-  const [mFrom] = periodRange("month");
-  const mRows = flowRows("", "", "month", "").filter(countsInTotals);
-  const mIn = mRows.filter((c) => c.direction === "in").reduce((s, c) => s + (c.amountUgx || 0), 0);
-  const mOut = mRows.filter((c) => c.direction === "out").reduce((s, c) => s + (c.amountUgx || 0), 0);
+
+  // money: same ledger and rules as the Money page
+  const all = flowRows("", "", "all", "").filter(countsInTotals);
+  const sumIn = (a) => a.filter((c) => c.direction === "in").reduce((s, c) => s + (c.amountUgx || 0), 0);
+  const sumOut = (a) => a.filter((c) => c.direction === "out").reduce((s, c) => s + (c.amountUgx || 0), 0);
+  const tRows = all.filter((c) => String(c.date || "").slice(0, 10) === td);
+  const mRows = all.filter((c) => String(c.date || "") >= mFrom && String(c.date || "") <= td);
+  const mIn = sumIn(mRows), mOut = sumOut(mRows);
   const bizNet = (t) => mRows.filter((c) => c.tag === t).reduce((s, c) => s + (c.direction === "in" ? 1 : -1) * (c.amountUgx || 0), 0);
-  const trucks = DATA.trucks || [];
-  const openLoads = (DATA.jobs || []).filter((j) => !isPaid(j)).length;
-  const unpaidLoads = (DATA.jobs || []).filter((j) => ["delivered", "invoiced"].includes(j.status) && !isPaid(j)).reduce((s, j) => s + (j.incomeUgx || j.rateUgx || 0), 0);
-  const caneMoving = (DATA.caneBuys || []).filter((b) => ["cutting", "loading", "in_transit"].includes(b.status)).length;
-  const caneSalesM = (DATA.caneSales || []).filter((s) => String(s.date) >= mFrom).reduce((s, x) => s + (x.amountUgx || 0), 0);
-  const owedSellers = (DATA.caneBuys || []).filter((b) => !b.sellerPaid).reduce((s, b) => s + (b.buyPriceUgx || 0), 0);
-  const fruitM = (DATA.fruitSales || []).filter((s) => String(s.date) >= mFrom);
   const net = (n) => `<b class="${n < 0 ? "neg" : "pos"}">${n < 0 ? "−" : ""}${ugx(Math.abs(n))}</b>`;
+
+  // jobs: fleet loads and cane deals, each with their own fields
+  const jobs = DATA.jobs || [], buys = DATA.caneBuys || [];
+  const loadDay = (j) => String(j.pickupAt || "").slice(0, 10) || String(j.startDate || "").slice(0, 10);
+  const moving = ["to_pickup", "loading", "en_route"];
+  const nameOf = (list, id) => { const x = (list || []).find((y) => y.id === id); return x ? x.name || x.plate || "" : ""; };
+  const plateOf = (id) => { const t = (DATA.trucks || []).find((x) => x.id === id); return t ? t.plate : ""; };
+  const todayLoads = jobs.filter((j) => !isPaid(j) && tripIdx(j.status) < 4 && (loadDay(j) === td || moving.includes(j.status))).sort((a, b) => String(a.pickupAt || "9").localeCompare(String(b.pickupAt || "9")));
+  const lateLoads = jobs.filter((j) => j.status === "booked" && loadDay(j) && loadDay(j) < td);
+  const caneLive = buys.filter((b) => ["cutting", "loading", "in_transit"].includes(b.status) || (b.status === "booked" && String(b.date || "").slice(0, 10) <= td));
+  const fruitT = (DATA.fruitSales || []).filter((s) => String(s.date || "").slice(0, 10) === td);
+  const hWorks = (DATA.farmWorks || []).filter((w) => w.kind === "harvest");
+  const harvT = (hWorks.length ? hWorks : DATA.harvests || []).filter((h) => String(h.date || "").slice(0, 10) === td);
+  const unpaid = jobs.filter((j) => (["delivered", "invoiced"].includes(j.status) || j.invoice) && !isPaid(j));
+  const left = (j) => Math.max(0, (j.incomeUgx || j.rateUgx || 0) - jobReceived(j));
+  const owedSellers = buys.filter((b) => !b.sellerPaid && b.buyPriceUgx).reduce((s, b) => s + (b.buyPriceUgx || 0), 0);
+
+  const loadLine = (j) => {
+    const c = (DATA.contractors || []).find((x) => x.id === j.contractorId);
+    const bits = [j.pickupAt ? String(j.pickupAt).slice(11, 16) : "", plateOf(j.truckId), nameOf(DATA.drivers, j.driverId), c ? c.name : ""].filter(Boolean).map(esc).join(" · ");
+    return `<a class="do-line fleet" href="#trucks-jobs"><span class="do-bar"></span><span class="do-t"><b>${esc(j.code || "Load")} · ${esc(j.cargo || "")}</b><small>${esc(j.origin || "—")} → ${esc(j.destination || "—")}${bits ? " · " + bits : ""}</small></span>${badge(j.status)}</a>`;
+  };
+  const caneLine = (b) => {
+    const s = (DATA.sellers || []).find((x) => x.id === b.sellerId);
+    const how = b.type === "trip" ? `${b.tripsAgreed || 0} trip${b.tripsAgreed === 1 ? "" : "s"}` : `${b.acres || 0} acre${b.acres === 1 ? "" : "s"}`;
+    return `<a class="do-line cane" href="#cane/${esc(b.id)}"><span class="do-bar"></span><span class="do-t"><b>Cane · ${esc(b.location || "")}</b><small>${esc(s ? s.name : "Seller")} · bought by ${how}${b.millTonnes ? " · " + tonnes(b.millTonnes) + " at mill" : ""}</small></span>${badge(b.status)}</a>`;
+  };
+  const todayList = todayLoads.map(loadLine).concat(caneLive.map(caneLine));
+  if (harvT.length || fruitT.length) todayList.push(`<a class="do-line passion" href="#passion"><span class="do-bar"></span><span class="do-t"><b>Passion fruit</b><small>${harvT.length ? harvT.reduce((s, h) => s + (Number(h.kg) || 0), 0).toLocaleString() + " kg harvested" : ""}${harvT.length && fruitT.length ? " · " : ""}${fruitT.length ? fruitT.reduce((s, x) => s + (x.kg || 0), 0).toLocaleString() + " kg sold" : ""}</small></span></a>`);
+
+  // the week: loads by pickup day, cane buys by buy day
+  const mon = new Date(td + "T12:00:00");
+  const days = [...Array(7)].map((_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); });
+  const week = days.map((d) => {
+    const L = jobs.filter((j) => loadDay(j) === d), B = buys.filter((b) => String(b.date || "").slice(0, 10) === d);
+    const dt = new Date(d + "T12:00:00");
+    return `<div class="wk-day${d === td ? " now" : ""}"><b>${d === td ? "Today" : dt.toLocaleDateString([], { weekday: "short" })} <span>${dt.getDate()}</span></b>
+      ${L.map((j) => `<a class="wk-it fleet${isPaid(j) || tripIdx(j.status) >= 4 ? " done" : ""}" href="#trucks-jobs">${esc(j.code || "Load")}<small>${esc(plateOf(j.truckId) || j.cargo || "")}</small></a>`).join("")}
+      ${B.map((b) => `<a class="wk-it cane" href="#cane/${esc(b.id)}">Cane<small>${esc(b.location || "")}</small></a>`).join("")}
+      ${L.length || B.length ? "" : `<span class="wk-free">Free</span>`}</div>`;
+  }).join("");
+
   return `
     <div class="hello"><h1>${hello}, ${esc((DATA.me.name || "").split(" ")[0])}</h1><span class="muted">${now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</span></div>
-    <div class="card attn-card-list">
-      <div class="row" style="align-items:center"><b>Needs you</b><span class="badge ${attn.length ? "gold" : "green"}">${attn.length || "All clear"}</span></div>
-      ${attn.length ? attn.slice(0, 10).map(([h, tone, text, where]) => `<a class="attn-line" href="${h}"><span class="dot ${tone}"></span><span class="t">${esc(text)}</span>${where ? `<span class="muted">${where}</span>` : ""}<span class="chev">›</span></a>`).join("") : `<p class="muted" style="margin-top:6px">Nothing waiting on you.</p>`}
+    <div class="do-kpis">
+      <a class="card do-kpi main" href="#money"><span>Net this month</span>${net(mIn - mOut)}<small>In ${ugx(mIn)} · Out ${ugx(mOut)}</small></a>
+      <a class="card do-kpi" href="#money-tx"><span>Money in today</span><b class="pos">${ugx(sumIn(tRows))}</b></a>
+      <a class="card do-kpi" href="#money-tx"><span>Money out today</span><b class="neg">${ugx(sumOut(tRows))}</b></a>
+      <a class="card do-kpi" href="#trucks-jobs"><span>Working today</span><b>${todayLoads.length} load${todayLoads.length === 1 ? "" : "s"} · ${caneLive.length} cane</b></a>
     </div>
-    <a class="card month-card" href="#money"><div class="row" style="align-items:center"><b>This month</b><span class="muted">Flow ›</span></div>
-      <div class="grid g3 kpi4 mini-kpis"><div><span>In</span><b class="pos">${ugx(mIn)}</b></div><div><span>Out</span><b class="neg">${ugx(mOut)}</b></div><div><span>Net</span>${net(mIn - mOut)}</div></div>
-    </a>
+    <div class="do-add" role="group" aria-label="Add">
+      <a class="btn btn-primary" href="#trucks-new">＋ Load</a>
+      <a class="btn btn-primary" href="#cane-new">＋ Cane buy</a>
+      <button type="button" class="btn btn-ghost" id="homeMoneyIn">＋ Money in</button>
+      <a class="btn btn-ghost" href="#money-spend">＋ Expense</a>
+      <a class="btn btn-ghost" href="#cane-sell">＋ Cane sale</a>
+      <a class="btn btn-ghost" href="#passion-sell">＋ Fruit sale</a>
+      <a class="btn btn-ghost" href="#trucks-work">＋ Task</a>
+    </div>
+    <div class="do-cols">
+      <div>
+        <div class="card do-card"><div class="row" style="align-items:center"><b>Today's work</b><span class="muted">${todayList.length || "Nothing on"}</span></div>
+          ${todayList.length ? todayList.join("") : `<p class="muted" style="margin-top:6px">No loads or cane on the move today. Use ＋ Load or ＋ Cane buy to plan one.</p>`}
+        </div>
+        ${lateLoads.length ? `<div class="card do-card"><div class="row" style="align-items:center"><b>Past their day, not started</b><span class="badge red">${lateLoads.length}</span></div>${lateLoads.map(loadLine).join("")}</div>` : ""}
+        <div class="card do-card"><div class="row" style="align-items:center"><b>Next 7 days</b><a class="muted" href="#trucks-jobs">All loads ›</a></div><div class="wk">${week}</div></div>
+      </div>
+      <div>
+        <div class="card attn-card-list" style="margin-top:0">
+          <div class="row" style="align-items:center"><b>Needs you</b><span class="badge ${attn.length ? "gold" : "green"}">${attn.length || "All clear"}</span></div>
+          ${attn.length ? attn.slice(0, 10).map(([h, tone, text, where]) => `<a class="attn-line" href="${h}"><span class="dot ${tone}"></span><span class="t">${esc(text)}</span>${where ? `<span class="muted">${where}</span>` : ""}<span class="chev">›</span></a>`).join("") : `<p class="muted" style="margin-top:6px">Nothing waiting on you.</p>`}
+        </div>
+        ${unpaid.length ? `<div class="card do-card"><div class="row" style="align-items:center"><b>Delivered, not paid</b><b class="gold-t">${ugx(unpaid.reduce((s, j) => s + left(j), 0))}</b></div>
+          ${unpaid.slice(0, 5).map((j) => { const c = (DATA.contractors || []).find((x) => x.id === j.contractorId); return `<div class="owe-line"><div class="owe-l"><b>${esc(j.code || "Load")} · ${esc(j.cargo || "")}</b><span class="muted">${esc(c ? c.name : "")}</span></div><div class="owe-r"><b>${ugx(left(j))}</b><button type="button" class="btn btn-primary btn-sm js-paid" data-id="${esc(j.id)}">Client paid</button></div></div>`; }).join("")}
+          ${unpaid.length > 5 ? `<a class="muted" href="#money-owed">See all ${unpaid.length} ›</a>` : ""}</div>` : ""}
+        <div class="card do-card"><div class="row" style="align-items:center"><b>Today's money</b><a class="muted" href="#money-tx">Entries ›</a></div>
+          ${tRows.length ? tRows.slice(0, 8).map((c) => `<div class="do-money"><span><b>${esc(c.note || catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Spending"))}</b><small>${esc(catLabel(c.tag, c.category) || "")}${c.payeeName ? " · " + esc(c.payeeName) : ""}</small></span><b class="${c.direction === "in" ? "pos" : "neg"}">${c.direction === "in" ? "+" : "−"}${ugx(c.amountUgx)}</b></div>`).join("") : `<p class="muted" style="margin-top:6px">No money recorded today.</p>`}
+        </div>
+      </div>
+    </div>
     <div class="biz-cards">
       <a class="card biz-card fleet" href="#trucks"><div class="row"><b>Fleet</b>${net(bizNet("trucking"))}</div>
-        <div class="biz-stats"><span><b>${trucks.filter((t) => t.status === "on_trip").length}</b> on the road</span><span><b>${trucks.filter((t) => t.status === "idle").length}</b> idle</span><span><b>${trucks.filter((t) => t.status === "workshop").length}</b> workshop</span></div>
-        <div class="muted">${openLoads} open load${openLoads === 1 ? "" : "s"}${unpaidLoads ? " · " + ugx(unpaidLoads) + " to collect" : ""}</div></a>
+        <div class="biz-stats"><span><b>${(DATA.trucks || []).filter((t) => t.status === "on_trip").length}</b> on the road</span><span><b>${(DATA.trucks || []).filter((t) => t.status === "idle").length}</b> idle</span><span><b>${(DATA.trucks || []).filter((t) => t.status === "workshop").length}</b> workshop</span></div>
+        <div class="muted">${jobs.filter((j) => !isPaid(j)).length} open loads</div></a>
       <a class="card biz-card cane" href="#cane"><div class="row"><b>Cane</b>${net(bizNet("sugarcane"))}</div>
-        <div class="biz-stats"><span><b>${caneMoving}</b> moving</span><span><b>${(DATA.caneBuys || []).length}</b> buys</span></div>
-        <div class="muted">Sales this month ${ugx(caneSalesM)}${owedSellers ? " · owe sellers " + ugx(owedSellers) : ""}</div></a>
+        <div class="biz-stats"><span><b>${caneLive.length}</b> moving</span><span><b>${buys.length}</b> buys</span></div>
+        <div class="muted">Sales this month ${ugx((DATA.caneSales || []).filter((s) => String(s.date) >= mFrom).reduce((s, x) => s + (x.amountUgx || 0), 0))}${owedSellers ? " · owe sellers " + ugx(owedSellers) : ""}</div></a>
       <a class="card biz-card passion" href="#passion"><div class="row"><b>Passion</b>${net(bizNet("passion"))}</div>
-        <div class="biz-stats"><span><b>${Number(DATA.stockKg || 0).toLocaleString()}</b> kg in stock</span><span><b>${fruitM.reduce((s, x) => s + (x.kg || 0), 0).toLocaleString()}</b> kg sold</span></div>
-        <div class="muted">Sales this month ${ugx(fruitM.reduce((s, x) => s + (x.amountUgx || 0), 0))}</div></a>
+        <div class="biz-stats"><span><b>${Number(DATA.stockKg || 0).toLocaleString()}</b> kg in stock</span></div>
+        <div class="muted">Sales this month ${ugx((DATA.fruitSales || []).filter((s) => String(s.date) >= mFrom).reduce((s, x) => s + (x.amountUgx || 0), 0))}</div></a>
     </div>
-    <div class="quick">
-      <a class="btn btn-ghost" href="#trucks-work">＋ Task</a><a class="btn btn-ghost" href="#trucks-new">＋ Load</a><a class="btn btn-ghost" href="#money-spend">＋ Expense</a><a class="btn btn-ghost" href="#trucks-docs">＋ Doc</a>${DATA.me.assistant ? "" : `<a class="btn btn-ghost" href="#team">Team</a>`}
-    </div>`;
+    ${DATA.me.assistant ? "" : `<div class="quick"><a class="btn btn-ghost" href="#trucks-docs">＋ Doc</a><a class="btn btn-ghost" href="#team">Team</a></div>`}`;
 }
 
 // ───────────── Consistent look for older forms + page titles ─────────────
