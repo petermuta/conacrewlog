@@ -1535,3 +1535,4 @@ a.mx-t { display: block; padding: 14px; color: inherit; text-decoration: none; }
 .ask-btns .btn { min-height: 48px; }
 .btn-danger { background: #d8432f; color: #fff; border: 0; }
 .ask-btns.one { grid-template-columns: 1fr; }
+.ent-del { margin-top: 12px; background: transparent; color: #ff8a7a; border: 1px solid rgba(255,107,107,.45); min-height: 40px; }
