@@ -1546,3 +1546,21 @@ a.mx-t { display: block; padding: 14px; color: inherit; text-decoration: none; }
 .cs-line.sub b { font-weight: 600; }
 .cs-note { font-size: 12px; margin: 10px 0 0; }
 .cs-top b { white-space: nowrap; } .cs-top span { min-width: 0; }
+/* Fleet: four tabs, shown on phones too */
+.admin-nav .sub.fleet4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.admin-nav .sub.fleet4 a { padding: 9px 4px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 42px; }
+.ld-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.ld-bar .seg { flex: 1 1 220px; margin: 0; }
+.ld-bar .seg a.seg-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.ld-new { min-height: 44px; white-space: nowrap; }
+.ld-foot { margin: 14px 0 0; } .ld-foot a { color: rgba(244,247,251,.7); font-weight: 600; text-decoration: none; }
+.src-seg .count { background: rgba(255,255,255,.16) !important; color: inherit !important; }
+.td-tabs .seg-btn small { font-weight: 500; opacity: .75; }
+.rep-reply { margin-top: 8px; } .rep-reply > summary { cursor: pointer; font-weight: 600; min-height: 40px; display: flex; align-items: center; color: rgba(244,247,251,.8); }
+.bk-quote { margin-top: 10px; } .bk-quote > summary { list-style: none; display: flex; justify-content: center; align-items: center; cursor: pointer; }
+.bk-quote > summary::-webkit-details-marker { display: none; } .bk-quote[open] > summary { display: none; }
+.tk-links { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; } .tk-links .btn { min-height: 40px; }
+.tk-todo { color: #f5c400; font-weight: 700; }
+.admin-nav .sub.fleet4 a.attn { background: transparent; color: #d7e3ef; border-color: rgba(255,255,255,.16); font-weight: 700; }
+.admin-nav .sub.fleet4 a.on, .admin-nav .sub.fleet4 a.attn.on { background: #fff; color: #10243f; border-color: #fff; box-shadow: none; }
+.admin-nav .sub.fleet4 .attn-n { background: #f5c400; color: #101a30; }

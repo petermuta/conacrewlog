@@ -186,7 +186,7 @@ const PAGES = {
 };
 function setupNav() {}
 const ALLOWED = {
-  admin: ["home", "today", "trucks", "trucks-book", "trucks-jobs", "trucks-paid", "trucks-work", "trucks-inspect", "trucks-new", "trucks-trash", "trucks-issues", "trucks-profit", "trucks-loadprofit", "cane-profit", "passion-profit", "trucks-drivers", "truck-id", "cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "passion", "field", "passion-sell", "money", "money-fleet", "money-cane", "money-passion", "money-spend", "money-tx", "money-adv", "money-pay", "money-tax", "money-capital", "money-owed", "money-profit", "team", "trucks-spend", "passion-spend", "trucks-docs", "cane-docs", "passion-docs", "team-live"],
+  admin: ["home", "today", "trucks", "trucks-todo", "trucks-book", "trucks-jobs", "trucks-paid", "trucks-work", "trucks-inspect", "trucks-new", "trucks-trash", "trucks-issues", "trucks-profit", "trucks-loadprofit", "cane-profit", "passion-profit", "trucks-drivers", "truck-id", "cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "passion", "field", "passion-sell", "money", "money-fleet", "money-cane", "money-passion", "money-spend", "money-tx", "money-adv", "money-pay", "money-tax", "money-capital", "money-owed", "money-profit", "team", "trucks-spend", "passion-spend", "trucks-docs", "cane-docs", "passion-docs", "team-live"],
   driver: ["drive", "drive-money", "drive-tasks", "drive-task", "drive-report", "drive-jobs", "drive-paid", "drive-pay", "drive-fuel", "drive-docs"],
   cane_manager: ["cane-cal", "cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "cane-docs", "cane-pay"],
   passion_manager: ["passion-cal", "passion", "field", "passion-sell", "passion-spend", "passion-docs", "passion-pay"],
@@ -277,7 +277,7 @@ function goBack() {
   let st = []; try { st = JSON.parse(sessionStorage.getItem("navStack") || "[]"); } catch (e) {}
   st.pop();
   // skip pages that only forward somewhere else, so Back never bounces in place
-  const fwd = (x) => { const n = x.replace(/^#/, ""); return !!OLD_PAGES[n] || (DATA && DATA.me.role === "admin" && ["trucks-spend", "cane-spend", "passion-spend", "money-spend", "trucks-profit", "trucks-loadprofit", "cane-profit", "passion-profit", "trucks-paid", "pay"].includes(n)); };
+  const fwd = (x) => { const n = x.replace(/^#/, ""); return !!OLD_PAGES[n] || (DATA && DATA.me.role === "admin" && ["trucks-spend", "cane-spend", "passion-spend", "money-spend", "trucks-work", "trucks-issues", "trucks-profit", "trucks-loadprofit", "cane-profit", "passion-profit", "trucks-paid", "pay"].includes(n)); };
   while (st.length && fwd(st[st.length - 1])) st.pop();
   const prev = st[st.length - 1] || "#" + defaultHash();
   sessionStorage.setItem("navStack", JSON.stringify(st));
@@ -297,6 +297,7 @@ function route() {
   if (DATA.me.role === "admin") {
     const advOf = { "trucks-spend": "trucking", "cane-spend": "sugarcane", "passion-spend": "passion" }[r.name];
     if (advOf) { sessionStorage.setItem("advBiz", advOf); location.replace("#money-adv"); return; }
+    if (DATA.me.role === "admin" && (r.name === "trucks-work" || r.name === "trucks-issues")) { sessionStorage.setItem("todoTab", r.name === "trucks-work" ? "tasks" : "fix"); location.replace("#trucks-todo"); return; }
     if (r.name === "money-spend") { sessionStorage.setItem("openExpense", "1"); location.replace("#money"); return; }
     const prof = { "trucks-profit": ["fleet", "truck"], "trucks-loadprofit": ["fleet", "load"], "cane-profit": ["cane"], "passion-profit": ["passion"] }[r.name];
     if (prof) { sessionStorage.setItem("mprofBiz", prof[0]); if (prof[1]) sessionStorage.setItem("mprofFleet", prof[1]); location.replace("#money-profit"); return; }
@@ -338,6 +339,7 @@ function route() {
     "trucks-drivers": viewDrivers,
     "truck-id": () => viewTruck(r.id),
     "trucks-issues": viewReports,
+    "trucks-todo": viewTodo,
     drive: () => viewDrive("drive"),
     "drive-money": () => viewDrive("drive-money"),
     "drive-tasks": () => viewDrive("drive-tasks"),
@@ -392,6 +394,7 @@ function route() {
     "trucks-book": "trucks",
     "trucks-trash": "trucks",
     "trucks-issues": "trucks",
+    "trucks-todo": "trucks",
     "trucks-profit": "trucks",
     "trucks-loadprofit": "trucks",
     "cane-profit": "cane",
@@ -479,9 +482,7 @@ function bizBar() {
   const work = (DATA.fleetTasks || []).filter((t) => t.status === "done").length, iss = issuesWaiting(), pay = payWaiting(), phones = DATA.me.assistant ? 0 : phonesWaiting();
   const biz = h.startsWith("#truck") ? "fleet" : h.startsWith("#cane") ? "cane" : h.startsWith("#passion") || h.startsWith("#field") ? "passion" : h.startsWith("#money") ? "money" : "home";
   const subs = {
-    fleet: [["#trucks-book", "Bookings", bookingsWaiting().length, "Loads"], ["#trucks-jobs", "Loads", 0, "Loads"], ["#trucks-new", "New load", 0, "Loads"], 
-      ["#trucks", "Trucks", 0, "Trucks"], ["#trucks-inspect", "Inspections", (DATA.inspections || []).filter(inspNeedsAction).length, "Trucks"], ["#trucks-work", "Tasks", work, "Trucks"], ["#trucks-issues", "Shop", iss, "Trucks"], ["#trucks-drivers", "Drivers", 0, "Trucks"],
-      ["#trucks-docs", "Docs", docsWaiting("trucking"), "Papers"], ["#trucks-trash", "Trash", 0, "Papers"]],
+    fleet: [["#trucks-jobs", "Loads", bookingsWaiting().length], ["#trucks", "Trucks", (DATA.inspections || []).filter(inspNeedsAction).length], ["#trucks-todo", "To do", work + iss], ["#trucks-docs", "Docs", docsWaiting("trucking")]],
     cane: [["#cane", "Board"], ["#cane-new", "New buy"], ["#cane-sell", "Sell"], ["#cane-docs", "Docs", docsWaiting("sugarcane")]],
     passion: [["#passion", "Blocks"], ["#field", "Work"], ["#passion-sell", "Sell"], ["#passion-docs", "Docs", docsWaiting("passion")]],
     money: [["#money", "Overview", reqAll], ["#money-tx", "Entries"], ["#money-owed", "Owed", owedDue()], ["#money-adv", "Float", reqAll + advUnconfirmed()], ["#money-pay", "Pay", pay], ...(["#money-profit", "#money-capital", "#money-tax"].includes(h) ? [[h, { "#money-profit": "Profit", "#money-capital": "Capital", "#money-tax": "Tax" }[h]]] : [])],
@@ -490,12 +491,12 @@ function bizBar() {
   return `<nav class="admin-nav">
     <div class="biz">
       <a class="${biz === "home" ? "on" : ""}" href="#home">Home${dot(phones)}</a>
-      <a class="${biz === "fleet" ? "on" : ""}" href="#trucks">Fleet${dot(bookingsWaiting().length + work + iss + docsWaiting("trucking"))}</a>
+      <a class="${biz === "fleet" ? "on" : ""}" href="#trucks-jobs">Fleet${dot(bookingsWaiting().length + work + iss + docsWaiting("trucking"))}</a>
       <a class="${biz === "cane" ? "on" : ""}" href="#cane">Cane${dot(docsWaiting("sugarcane"))}</a>
       <a class="${biz === "passion" ? "on" : ""}" href="#passion">Passion${dot(docsWaiting("passion"))}</a>
       <a class="${biz === "money" ? "on" : ""}" href="#money">Money${dot(pay + reqAll)}</a>
     </div>
-    ${subs.length ? `<div class="sub">${subs.map(([href, label, n, g], i) => `${i && g && g !== subs[i - 1][3] ? `<span class="sub-gap" aria-hidden="true"></span>` : ""}<a class="${h === href ? "on" : ""} ${n ? "attn" : ""}" href="${href}">${label}${n ? ` <span class="attn-n">${n}</span>` : ""}</a>`).join("")}</div>${pagePick(subs, h)}` : ""}
+    ${subs.length ? `<div class="sub${biz === "fleet" ? " fleet4" : ""}">${subs.map(([href, label, n, g], i) => `${i && g && g !== subs[i - 1][3] ? `<span class="sub-gap" aria-hidden="true"></span>` : ""}<a class="${(biz === "fleet" ? fleetOn(h) : h) === href ? "on" : ""} ${n ? "attn" : ""}" href="${href}">${label}${n ? ` <span class="attn-n">${n}</span>` : ""}</a>`).join("")}</div>${biz === "fleet" ? "" : pagePick(subs, h)}` : ""}
   </nav>`;
 }
 function advUnconfirmed() { return (DATA.disbursements || []).filter((f) => f.status === "sent").length; }
@@ -507,6 +508,14 @@ function bizMoneyStrip(tag) {
   const held = (DATA.disbursements || []).filter((f) => f.status !== "closed" && f.tag === tag).reduce((s, f) => s + advLeft(f).left, 0);
   const n = openRequests(tag).length;
   return `<a class="biz-money js-bizmoney" data-biz="${tag}" href="#money"><span><i>In this month</i><b class="pos">${ugx(i)}</b></span><span><i>Out this month</i><b class="neg">${ugx(o)}</b></span><span><i>With the team</i><b>${ugx(held)}</b></span><span class="chev">›</span>${n ? `<span class="badge gold bm-req">${n} money request${n > 1 ? "s" : ""}</span>` : ""}</a>`;
+}
+// Fleet has four tabs; the pages behind each light up their tab
+function fleetOn(h) {
+  const n = h.replace(/^#/, "").split("/")[0];
+  if (["trucks-jobs", "trucks-book", "trucks-trash", "trucks-new", "trucks-paid", "trucks-bookload"].includes(n)) return "#trucks-jobs";
+  if (["trucks-todo", "trucks-work", "trucks-issues"].includes(n)) return "#trucks-todo";
+  if (n === "trucks-docs") return "#trucks-docs";
+  return "#trucks";
 }
 // Phones: the pages of a section in one drop-down instead of a row of buttons
 function pagePick(items, current) {
@@ -583,26 +592,23 @@ function viewTrucks() {
     const n = open.filter((x) => x.truckId === t.id).length;
     const left = t.nextServiceKm ? t.nextServiceKm - (t.odometerKm || 0) : null;
     const warn = (t.insuranceExpiry && t.insuranceExpiry <= soon) || (t.roadLicenceExpiry && t.roadLicenceExpiry <= soon) || (left !== null && left <= 1000);
-    const head = `<span class="lf-id">${esc(t.plate)}</span><span class="lf-mat">${esc(d ? d.name : "No driver")} · ${t.hp || 370} hp</span>${badge(t.status)}${warn ? ` <span class="badge gold">Check</span>` : ""}`;
+    const fixN = (DATA.issues || []).filter((x) => x.truckId === t.id && !["fixed", "closed"].includes(x.status)).length;
+    const todo = [fixN ? fixN + " repair" + (fixN > 1 ? "s" : "") : "", n ? n + " task" + (n > 1 ? "s" : "") : ""].filter(Boolean).join(" · ");
+    const head = `<span class="lf-id">${esc(t.plate)}</span><span class="lf-mat">${esc(d ? d.name : "No driver")}</span>${fixN + n ? `<span class="badge gold" title="${esc(todo)}">${fixN + n} to do</span>` : ""}${badge(t.status)}${warn ? ` <span class="badge gold">Check</span>` : ""}`;
     const body = facts([
       ["Model", esc(t.model || "Sinotruk HOWO 8×4")],
       ["Odometer", (t.odometerKm || 0).toLocaleString() + " km"],
       ["Next service", t.nextServiceKm ? t.nextServiceKm.toLocaleString() + " km" + (left !== null ? (left < 0 ? ` <span class="badge red">${Math.abs(left).toLocaleString()} km over</span>` : ` · in ${left.toLocaleString()} km`) : "") : "Not set"],
       ["Insurance", when(t.insuranceExpiry)],
       ["Road licence", when(t.roadLicenceExpiry)],
-      n ? ["Open tasks", `<a href="#trucks-work">${n}</a>`] : null,
+      todo ? ["To do", `<a href="#trucks-todo">${todo}</a>`] : null,
     ]) + `<div class="truck-live" data-truck="${t.id}"><div class="row keep" style="align-items:center"><b>Live location</b><span class="badge js-live-badge">…</span></div><p class="muted js-live-state">Loading…</p><div class="truck-map"></div></div><a class="btn btn-ghost btn-sm" href="#truck/${t.id}" style="margin-top:10px">Service history</a><details class="settings" style="margin-top:10px"><summary>Edit truck</summary>${truckForm(t)}</details>`;
     return foldCard(head, body);
   };
   return `
     <div class="row"><h1>Fleet</h1></div>
     ${fleetTabs("trucks")}
-    <div class="grid g4" style="margin-top:14px">
-      <div class="card kpi steel"><span class="eyebrow">Trucks</span><b>${DATA.trucks.length}</b></div>
-      <div class="card kpi gold"><span class="eyebrow">Open tasks</span><b>${open.length}</b></div>
-      <div class="card kpi"><span class="eyebrow">Issues</span><b>${issues.length}</b></div>
-      <div class="card kpi"><span class="eyebrow">In workshop</span><b>${DATA.trucks.filter((t) => t.status === "workshop").length}</b></div>
-    </div>
+    <div class="tk-links"><a class="btn btn-ghost btn-sm" href="#trucks-drivers">Drivers</a><a class="btn btn-ghost btn-sm ${(DATA.inspections || []).filter(inspNeedsAction).length ? "attn" : ""}" href="#trucks-inspect">Inspections${(DATA.inspections || []).filter(inspNeedsAction).length ? ` <span class="attn-n">${(DATA.inspections || []).filter(inspNeedsAction).length}</span>` : ""}</a></div>
     <div class="list" style="margin-top:12px">${DATA.trucks.map(card).join("")}</div>
     ${DATA.viewingAs ? "" : `<details class="card team-row" style="margin-top:10px"><summary><div class="avatar">＋</div><div style="flex:1"><b>Add a truck</b></div></summary><div style="margin-top:12px">${truckForm(null)}</div></details>`}
 `;
@@ -997,6 +1003,11 @@ function viewProfitHub() {
     ${body}`;
 }
 function tripTone(j) { return { booked: "gold", to_pickup: "blue", loading: "blue", en_route: "blue", delivered: "green", invoiced: "green" }[j.status] || "blue"; }
+// top of Loads and Client bookings: switch between them, and add a load
+function loadsBar(on) {
+  const bk = bookingsWaiting().length;
+  return `<div class="ld-bar"><div class="seg seg-sm"><a class="seg-btn ${on === "loads" ? "on" : ""}" href="#trucks-jobs">Loads</a><a class="seg-btn ${on === "book" ? "on" : ""}" href="#trucks-book">Client bookings${bk ? ` <span class="attn-n">${bk}</span>` : ""}</a></div><a class="btn btn-primary ld-new" href="#trucks-new">＋ New load</a></div>`;
+}
 function viewTruckJobs() {
   const src = sessionStorage.getItem("jobSrc") || "";
   const all = (DATA.jobs || []).filter((j) => !isPaid(j));
@@ -1005,10 +1016,12 @@ function viewTruckJobs() {
   return `
     <div class="row"><h1>Fleet</h1></div>
     ${fleetTabs("trucks-jobs")}
-    <div class="seg src-seg" style="margin-top:14px">
+    ${loadsBar("loads")}
+    <div class="seg src-seg" style="margin-top:10px">
       ${[["", "All", all.length], ["client", "Client loads", cnt("client")], ["office", "Office", cnt("office")], ["driver", "Driver", cnt("driver")]].map(([k, t, n]) => `<button type="button" class="seg-btn ${src === k ? "on" : ""}" data-jobsrc="${k}">${t}${n ? ` <span class="count">${n}</span>` : ""}</button>`).join("")}
     </div>
-    <div class="list" style="margin-top:12px">${open.length ? open.map((j) => jobCard(j)).join("") : `<div class="card item muted">No open loads.</div>`}</div>`;
+    <div class="list" style="margin-top:12px">${open.length ? open.map((j) => jobCard(j)).join("") : `<div class="card item muted">No open loads.</div>`}</div>
+    <p class="ld-foot"><a href="#trucks-trash">Loads in the trash ›</a></p>`;
 }
 
 function viewPaidJobs() {
@@ -1143,6 +1156,20 @@ function replyView(t, reply) {
   </div>`;
 }
 // Admin: Fleet › Work
+// To do: repairs to fix and tasks with drivers, one page with two tabs
+function viewTodo() {
+  const fixN = (DATA.issues || []).filter((i) => !["fixed", "closed"].includes(i.status)).length;
+  const revN = (DATA.fleetTasks || []).filter((t) => t.status === "done").length;
+  const withN = (DATA.fleetTasks || []).filter((t) => t.status === "open" || t.status === "seen").length;
+  const tab = sessionStorage.getItem("todoTab") || (fixN || !revN ? "fix" : "tasks");
+  const body = (tab === "tasks" ? viewTruckWork() : viewReports()).replace(/^\s*(<div class="row"><h1>Fleet<\/h1><\/div>|<h1>Fleet<\/h1>)\s*/, "");
+  return `<h1>Fleet</h1>
+    <div class="seg td-tabs" style="margin-top:12px">
+      <button type="button" class="seg-btn ${tab === "fix" ? "on" : ""}" data-todotab="fix">Repairs${fixN ? ` <span class="attn-n">${fixN}</span>` : ""}</button>
+      <button type="button" class="seg-btn ${tab === "tasks" ? "on" : ""}" data-todotab="tasks">Tasks${revN ? ` <span class="attn-n">${revN}</span>` : withN ? ` <small>· ${withN} out</small>` : ""}</button>
+    </div>
+    ${body}`;
+}
 function viewTruckWork() {
   const tasks = DATA.fleetTasks || [];
   const review = tasks.filter((t) => t.status === "done");
@@ -1179,8 +1206,8 @@ function viewTruckWork() {
   return `
     <div class="row"><h1>Fleet</h1></div>
     ${fleetTabs("trucks-work")}
-    <h2 style="margin:6px 0 0">Send a task to a driver</h2>
-    <form class="card item" data-form="fleet-task" style="margin-top:10px">
+    <details class="card team-row td-new" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>New task</b><div class="muted">Send a job or a check to a driver</div></div></summary>
+    <form data-form="fleet-task" style="margin-top:12px">
       <div class="grid g2">
         <label class="lbl">Truck<select class="field" name="truckId" required>${trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.plate)} · ${esc(dname(t.assignedDriverId))}</option>`).join("")}</select></label>
         <label class="lbl">What to do<select class="field" name="kind" id="taskKind">${TASK_KINDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
@@ -1195,7 +1222,7 @@ function viewTruckWork() {
       <label class="check" style="margin-top:0"><input type="checkbox" name="needPhoto" value="1" checked /> A photo ${"(one for each part)"}</label>
       <label class="check"><input type="checkbox" name="needVoice" value="1" /> A voice note</label>
       <button class="btn btn-primary wide" style="margin-top:12px">Send to driver</button>
-    </form>
+    </form></details>
     <h2 style="margin:22px 0 0">Waiting for your check ${review.length ? `<span class="attn-n big">${review.length}</span>` : ""}</h2>
     <div class="list" style="margin-top:10px">${review.length ? review.map((t) => card(t, true)).join("") : `<div class="card item muted">No replies waiting.</div>`}</div>
     <h2 style="margin:22px 0 0">With drivers</h2>
@@ -1682,14 +1709,14 @@ function viewBookings() {
           <button type="button" class="btn btn-ghost btn-sm js-copylink" data-link="${esc(bookingLink(b))}">Copy client link</button>
         </div>
         ${b.quote && ["quoted", "payment_check"].includes(b.status) ? `<button type="button" class="btn btn-ghost wide js-bkpay" data-id="${esc(b.id)}" data-kind="account" style="margin-top:10px">Book without payment (trusted client)</button>` : ""}
-        ${canQuote && b.status !== "payment_check" ? `<form data-form="book-quote" class="bk-form">
+        ${canQuote && b.status !== "payment_check" ? `<details class="bk-quote"><summary class="btn btn-primary wide">${b.quote ? "Change the quote" : "Quote a price"}</summary><form data-form="book-quote" class="bk-form">
           <input type="hidden" name="id" value="${esc(b.id)}" />
           ${priceBox(b)}
           <div class="grid g2" style="margin-top:10px"><label class="lbl">${b.quote ? "New price" : "Price"} (UGX)<input class="field" name="amountUgx" required inputmode="numeric" value="${b.quote ? b.quote.amountUgx : ""}" /></label>
           <label class="lbl">Valid for<select class="field" name="validDays"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">7 days</option></select></label></div>
           <label class="lbl" style="margin-top:10px">Note to client <span class="muted">(optional)</span><input class="field" name="note" maxlength="300" value="${b.quote ? esc(b.quote.note) : ""}" /></label>
           <button class="btn btn-primary wide" style="margin-top:10px">${b.quote ? "Update quote" : "Save quote"}</button>
-        </form>` : ""}
+        </form></details>` : ""}
         ${b.status === "accepted" ? `<button type="button" class="btn btn-steel wide js-bk-load" data-id="${esc(b.id)}" style="margin-top:10px">Create load and assign a driver</button>` : ""}
         ${canQuote ? `<details class="settings" style="margin-top:10px"><summary>Decline this booking</summary><form data-form="book-decline" style="margin-top:8px"><input type="hidden" name="id" value="${esc(b.id)}" /><label class="lbl">Reason the client will see <span class="muted">(optional)</span><input class="field" name="note" maxlength="300" placeholder="e.g. No truck free that day" /></label><button class="btn btn-ghost wide" style="margin-top:8px">Decline</button></form></details>` : ""}
         ${["declined", "client_declined"].includes(b.status) && !b.jobId ? `<button type="button" class="btn btn-ghost wide" data-act="trash_booking" data-id="${esc(b.id)}" style="margin-top:10px">Move to trash</button>` : ""}
@@ -1707,16 +1734,19 @@ function viewBookings() {
   return `
     <h1>Fleet</h1>
     ${fleetTabs("trucks-book")}
-    <div class="card item share-card" style="margin-top:14px">
+    ${loadsBar("book")}
+    <div class="seg" style="margin-top:14px">
+      ${[["open", "Open"], ["closed", "Closed"]].map(([k, t]) => `<button type="button" class="seg-btn ${tab === k ? "on" : ""}" data-bktab="${k}">${t}${n(k) ? ` <span class="count">${n(k)}</span>` : ""}</button>`).join("")}
+    </div>
+    <div class="list" style="margin-top:12px">${list.length ? list.map(card).join("") : `<div class="card item muted">${tab === "open" ? "No client requests waiting." : "Nothing here yet."}</div>`}</div>
+    <details class="settings bk-setup" style="margin-top:16px"><summary>Your booking page &amp; pricing</summary>
+    <div class="card item share-card" style="margin-top:10px">
       <div class="row keep" style="align-items:center"><div style="min-width:0"><b>Your booking page</b><div class="muted">${esc(pageUrl)}</div></div>
       <div style="display:flex;gap:6px"><button type="button" class="btn btn-ghost btn-sm js-copylink" data-link="${esc(pageUrl)}">Copy</button><a class="btn btn-whatsapp btn-sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Hire a Sinotruk 8×4 dump truck with a driver from Conacrew Logistics. Pin your pickup and drop-off and get a quote: " + pageUrl)}">Share</a></div></div>
     </div>
 
     ${pricingCard()}
-    <div class="seg" style="margin-top:14px">
-      ${[["open", "Open"], ["closed", "Closed"]].map(([k, t]) => `<button type="button" class="seg-btn ${tab === k ? "on" : ""}" data-bktab="${k}">${t}${n(k) ? ` <span class="count">${n(k)}</span>` : ""}</button>`).join("")}
-    </div>
-    <div class="list" style="margin-top:12px">${list.length ? list.map(card).join("") : `<div class="card item muted">${tab === "open" ? "No client requests waiting." : "Nothing here yet."}</div>`}</div>`;
+    </details>`;
 }
 function bindBookings() {
   document.querySelectorAll('a[href="#trucks-book"]').forEach((l) => { l.addEventListener("click", () => { if (sessionStorage.getItem("bkOnly")) { sessionStorage.removeItem("bkOnly"); if (location.hash === "#trucks-book") setTimeout(route, 0); } }); });
@@ -1934,14 +1964,13 @@ function viewReports() {
       ${r ? repairCost(i) + `${r.note ? `<p class="muted" style="margin-top:6px">${esc(r.note)}</p>` : ""}` : `
       ${repairForm(i)}
       ${i.inspectionId ? `<button type="button" class="btn btn-ghost btn-sm js-unshop" data-id="${esc(i.id)}" style="margin-top:8px">↩ Back to inspection</button>` : ""}
-      <form data-form="reply-issue" data-id="${i.id}" style="margin-top:8px"><div class="grid g2"><input class="field" name="text" required placeholder="Next step for the driver" /><button class="btn btn-ghost">Send</button></div></form>`}
+      <details class="rep-reply"><summary>Reply to the driver</summary><form data-form="reply-issue" data-id="${i.id}" style="margin-top:8px"><div class="grid g2"><input class="field" name="text" required placeholder="Next step for the driver" /><button class="btn btn-ghost">Send</button></div></form></details>`}
       ${i.source === "inspection" ? `<p class="rep-src">From inspection · ${fmtDay(i.date)}</p>` : i.source === "office" ? `<p class="rep-src">Added by the office</p>` : `<p class="rep-src">Reported by ${esc(i.by || "driver")}</p>`}
     </div>`;
   };
   return `
     <h1>Fleet</h1>
     ${fleetTabs("trucks-issues")}
-    <div class="grid g2" style="margin-top:12px"><div class="card kpi gold"><span class="eyebrow">To fix</span><b>${toFix.length}</b></div><div class="card kpi steel"><span class="eyebrow">Shop cost</span><b>${ugx(spent)}</b></div></div>
     <details class="card team-row" style="margin-top:12px">
       <summary><div class="avatar">＋</div><div style="flex:1"><b>Add a repair</b><div class="muted">Mechanical problem not from an inspection</div></div></summary>
       <form data-form="add-repair" style="margin-top:12px">
@@ -1958,6 +1987,7 @@ function viewReports() {
     <datalist id="partNames">${[...new Set((DATA.parts || []).map((p) => p.name))].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
     <datalist id="partFixers">${[...new Set((DATA.parts || []).map((p) => p.fixedBy).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
     <datalist id="partSups">${[...new Set((DATA.parts || []).map((p) => p.supplier).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+    ${tab === "done" && spent ? `<p class="muted" style="margin:10px 0 0">Spent on repairs so far: <b>${ugx(spent)}</b></p>` : ""}
     ${tab === "parts" ? viewParts() : `<div class="list" style="margin-top:12px">${(tab === "fix" ? toFix : done).map(card).join("") || `<div class="card item muted">${tab === "fix" ? "Nothing to fix." : "No repairs yet."}</div>`}</div>`}`;
 }
 
@@ -2482,7 +2512,7 @@ function viewDocs(tag) {
   return `${head}
     <h1>${driver ? "My docs" : { trucking: "Fleet", sugarcane: "Cane", passion: "Passion" }[tag] + " · Docs"}</h1>
     ${expiring.length ? `<div class="card item req-box" style="margin-top:10px"><p class="eyebrow">Expiring or expired</p>${expiring.map((x) => `<div class="pay-line"><b>${esc(x.title)}</b><span class="badge ${x.expiry < today ? "red" : "gold"}">${x.expiry < today ? "Expired" : "Expires"} ${fmtDay(x.expiry)}</span></div>`).join("")}</div>` : ""}
-    ${DATA.viewingAs ? "" : `<details class="card team-row" style="margin-top:10px" ${!all.length ? "open" : ""}>
+    ${DATA.viewingAs ? "" : `<details class="card team-row" style="margin-top:10px">
       <summary><div class="avatar">＋</div><div style="flex:1"><b>Add a document</b></div></summary>
       <form data-form="doc" data-tag="${tag}" style="margin-top:12px">
         <div class="grid g2">
@@ -3305,7 +3335,7 @@ function viewCal() {
       <details class="cal-pop attn"><summary><span class="dot ${attn.length ? "gold" : "green"}"></span>Needs you <b>${attn.length || "0"}</b></summary>
         <div class="cal-drop">${attn.length ? attn.slice(0, 12).map(([h, tone, text, where]) => `<a class="attn-line" href="${h}"><span class="dot ${tone}"></span><span class="t">${esc(text)}</span>${where ? `<span class="muted">${where}</span>` : ""}<span class="chev">›</span></a>`).join("") : `<p class="muted">Nothing waiting on you.</p>`}</div></details>
       <a class="cal-month" href="#money"><span>${now.toLocaleDateString([], { month: "long" })} net</span><b class="${net < 0 ? "neg" : "pos"}">${net < 0 ? "−" : ""}${ugx(Math.abs(net))}</b></a>
-      <details class="cal-pop menu"><summary aria-label="Menu">☰<span class="cal-mt"> Menu</span></summary><nav class="cal-drop cal-menu"><a href="#trucks">Fleet</a><a href="#cane">Cane</a><a href="#passion">Passion</a><a href="#money">Money</a><a href="#today">Today list</a>${team}</nav></details>
+      <details class="cal-pop menu"><summary aria-label="Menu">☰<span class="cal-mt"> Menu</span></summary><nav class="cal-drop cal-menu"><a href="#trucks-jobs">Fleet</a><a href="#cane">Cane</a><a href="#passion">Passion</a><a href="#money">Money</a><a href="#today">Today list</a>${team}</nav></details>
     </div>`;
   }
   const hello = now.getHours() < 12 ? "Good morning" : now.getHours() < 17 ? "Good afternoon" : "Good evening";
@@ -5278,6 +5308,7 @@ function viewPL(mode) {
 }
 
 function bind() {
+  document.querySelectorAll("[data-todotab]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("todoTab", b.dataset.todotab); route(); }; });
   const bb = document.getElementById("backBtn"); if (bb) bb.onclick = goBack;
   bindWizard();
   document.querySelectorAll(".js-newexpense").forEach((b) => { b.onclick = () => openExpense({ day: b.dataset.day }); });
