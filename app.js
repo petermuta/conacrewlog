@@ -259,7 +259,7 @@ async function act(action, payload) {
     DATA = Conacrew.act(action, payload || {});
     route();
   } catch (err) {
-    alert(err.message || "Could not save");
+    notice(err.message || "Could not save");
     throw err;
   }
 }
@@ -1098,7 +1098,7 @@ function bindVoice(root) {
     const show = () => { time.textContent = fmtSec(sec) + " / 3:00"; bar.style.width = Math.min(100, sec / CAP * 100) + "%"; };
     const pickType = () => { if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return ""; return ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t)) || ""; };
     recB.onclick = async () => {
-      if (!navigator.mediaDevices || !window.MediaRecorder) { alert("This phone's browser can't record audio. Add a written note instead."); return; }
+      if (!navigator.mediaDevices || !window.MediaRecorder) { notice("This phone's browser can't record audio. Add a written note instead."); return; }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         const type = pickType();
@@ -1116,7 +1116,7 @@ function bindVoice(root) {
         sec = 0; show();
         recB.disabled = true; stopB.disabled = false; box.classList.add("on"); recB.textContent = "● Recording";
         tick = setInterval(() => { sec += 1; show(); if (sec >= CAP) stopB.click(); }, 1000);
-      } catch (e) { alert("Microphone not allowed. Allow the microphone for this site, or add a written note."); }
+      } catch (e) { notice("Microphone not allowed. Allow the microphone for this site, or add a written note."); }
     };
     stopB.onclick = () => { if (tick) clearInterval(tick); tick = null; if (rec && rec.state !== "inactive") rec.stop(); recB.disabled = false; stopB.disabled = true; box.classList.remove("on"); recB.textContent = "● Record"; };
     redo.onclick = () => { out.value = ""; outSec.value = 0; play.removeAttribute("src"); play.style.display = "none"; redo.style.display = "none"; recB.style.display = ""; stopB.style.display = ""; sec = 0; show(); };
@@ -2523,7 +2523,7 @@ function openDataUrl(url) {
     const href = URL.createObjectURL(new Blob([arr], { type: mime }));
     const a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(href), 60000);
-  } catch (e) { alert("Could not open this file."); }
+  } catch (e) { notice("Could not open this file."); }
 }
 function readDocFile(file) {
   return new Promise((resolve) => {
@@ -2532,7 +2532,7 @@ function readDocFile(file) {
       img.onload = () => { const sc = Math.min(1, 1500 / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", 0.72)); };
       img.onerror = () => resolve(""); img.src = url; return;
     }
-    if (file.size > 1100000) { alert("This PDF is too big (over 1 MB). Take a photo of it instead."); resolve(""); return; }
+    if (file.size > 1100000) { notice("This PDF is too big (over 1 MB). Take a photo of it instead."); resolve(""); return; }
     const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => resolve(""); r.readAsDataURL(file);
   });
 }
@@ -2823,7 +2823,17 @@ function bindMoney2() {
   document.querySelectorAll("[data-dirgo]").forEach((a) => { a.onclick = () => { ["mClass", "mGroup", "mWho", "mNew"].forEach((k) => sessionStorage.removeItem(k)); sessionStorage.setItem("mDir", a.dataset.dirgo); }; });
   document.querySelectorAll("[data-newonly]").forEach((a) => { a.onclick = () => { ["mDir", "mClass", "mGroup", "mWho"].forEach((k) => sessionStorage.removeItem(k)); sessionStorage.setItem("mNew", "1"); sessionStorage.removeItem("entriesBase"); }; });
   document.querySelectorAll(".js-invest").forEach((x) => { x.onchange = () => act("set_invest", { id: x.dataset.id, on: x.checked ? "1" : "" }).catch(() => {}); });
-  document.querySelectorAll(".js-delcap").forEach((b) => { b.onclick = async () => { if (!(await askYes("Delete this capital entry?"))) return; try { await act("delete_capital", { id: b.dataset.id }); } catch (e) {} }; });
+  document.querySelectorAll(".js-delcap").forEach((b) => { b.onclick = async () => {
+    if (!(await askYes("Delete this capital entry?"))) return;
+    const id = b.dataset.id;
+    try { await act("delete_capital", { id }); } catch (e) { return; }
+    toast("Deleted · saving to the office…");
+    try { await Conacrew.syncNow(); } catch (e) {}
+    const back = (Conacrew.db().capital || []).some((c) => c.id === id);
+    if (back) { try { DATA = Conacrew.bootstrap(); } catch (e) {} route(); notice("The office copy sent this entry back, so it isn't deleted yet. Send Claude this code: " + id); }
+    else if (Conacrew.server !== "ok") notice("Deleted on this phone. It will be removed from the office copy when the phone is back online.");
+    else toast("Capital entry deleted");
+  }; });
   const mi = document.getElementById("moneyIn");
   if (mi) mi.onclick = () => openMoneyIn();
   const hm = document.getElementById("homeMoneyIn");
@@ -3010,7 +3020,7 @@ function bindFlow() {
   const pdf = document.getElementById("flowPdf");
   if (pdf) pdf.onclick = async () => {
     const label0 = pdf.textContent; pdf.disabled = true; pdf.textContent = "Making PDF…";
-    try { await moneyPdf(); } catch (e) { alert("Couldn't make the PDF. Check the connection and try again."); }
+    try { await moneyPdf(); } catch (e) { notice("Couldn't make the PDF. Check the connection and try again."); }
     pdf.disabled = false; pdf.textContent = label0;
   };
 }
@@ -3480,6 +3490,18 @@ function methodOptions(sel) { return PAY_METHODS.map(([k, l]) => `<option value=
 // a bottom sheet for a short form (payment received, payment sent)
 // "Are you sure?" inside the app. The phone's own pop-up can be blocked (in-app browsers, iPhone after
 // several pop-ups) and then silently answers No, so nothing would happen.
+function notice(message) {
+  const old = document.getElementById("noticeBox"); if (old) old.remove();
+  const wrap = document.createElement("div");
+  wrap.className = "ask-wrap"; wrap.id = "noticeBox";
+  wrap.innerHTML = `<div class="ask" role="alertdialog" aria-modal="true" aria-labelledby="noticeMsg"><p id="noticeMsg"></p><div class="ask-btns one"><button type="button" class="btn btn-primary js-ok">OK</button></div></div>`;
+  wrap.querySelector("#noticeMsg").textContent = String(message || "");
+  const done = () => wrap.remove();
+  wrap.querySelector(".js-ok").onclick = done;
+  wrap.onclick = (e) => { if (e.target === wrap) done(); };
+  document.body.appendChild(wrap);
+  wrap.querySelector(".js-ok").focus();
+}
 function askYes(message, yes) {
   return new Promise((resolve) => {
     const old = document.getElementById("askBox"); if (old) old.remove();
@@ -4441,7 +4463,7 @@ async function loadBackups() {
     ${s ? `<p class="muted" style="margin:4px 0 0">${s.daily.length} daily · ${s.months.length} monthly</p>` : ""}
     <div class="grid g2" style="margin-top:12px"><button type="button" class="btn btn-ghost js-bk-now">Back up now</button><button type="button" class="btn btn-primary js-bk-dl">Download a copy</button></div>
   </div>`;
-  box.querySelector(".js-bk-now").onclick = async (e) => { const b = e.target; b.disabled = true; b.textContent = "Saving…"; try { await backupCall("backup_now"); loadBackups(); } catch (x) { alert(x.message); b.disabled = false; b.textContent = "Back up now"; } };
+  box.querySelector(".js-bk-now").onclick = async (e) => { const b = e.target; b.disabled = true; b.textContent = "Saving…"; try { await backupCall("backup_now"); loadBackups(); } catch (x) { notice(x.message); b.disabled = false; b.textContent = "Back up now"; } };
   box.querySelector(".js-bk-dl").onclick = async (e) => {
     const b = e.target; b.disabled = true; b.textContent = "Preparing…";
     try {
@@ -4449,7 +4471,7 @@ async function loadBackups() {
       const blob = new Blob([JSON.stringify(j.book, null, 1)], { type: "application/json" });
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "conacrew-backup-" + todayYmd() + ".json"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    } catch (x) { alert(x.message); }
+    } catch (x) { notice(x.message); }
     b.disabled = false; b.textContent = "Download a copy";
   };
 }
@@ -4727,7 +4749,7 @@ function bindTeam() {
       if (!res.ok || !j.ok) throw new Error(j.error || "Couldn't clear");
       await Conacrew.syncNow();
       const n = Object.values(j.cleared || {}).reduce((a, b) => a + b, 0);
-      alert("Done. " + n + " test records cleared. The app is ready for launch.");
+      notice("Done. " + n + " test records cleared. The app is ready for launch.");
       location.hash = "home"; location.reload();
     } catch (x) { er.textContent = x.message; btn.disabled = false; btn.textContent = "Clear test records"; }
   };
@@ -5375,7 +5397,7 @@ function bind() {
       const fd = Object.fromEntries(new FormData(form).entries());
       const kind = form.dataset.form;
       if (kind === "pay-driver") {
-        if (!fd.amountUgx) { alert("Enter the pay amount"); return; }
+        if (!fd.amountUgx) { notice("Enter the pay amount"); return; }
         await act("pay_stub", { id: form.dataset.id, jobId: form.dataset.id, amountUgx: fd.amountUgx, phone: fd.phone, status: "paid" });
         location.hash = "#money-pay";
       } else if (kind === "book-quote") {
@@ -5407,12 +5429,12 @@ function bind() {
         location.hash = "#drive-jobs";
       } else if (kind === "scale") {
         const file = form.querySelector("[name=ticket]").files[0];
-        if (!file) { alert("Add the scale ticket"); return; }
+        if (!file) { notice("Add the scale ticket"); return; }
         const scaleTicket = await compressPhoto(file);
         await act("log_scale", { id: form.dataset.id, tonnes: fd.tonnes, scaleTicket });
       } else if (kind === "invoice") {
         const file = form.querySelector("[name=invoice]").files[0];
-        if (!file) { alert("Add the invoice"); return; }
+        if (!file) { notice("Add the invoice"); return; }
         const invoice = await compressPhoto(file);
         await act("log_invoice", { id: form.dataset.id, amountUgx: fd.amountUgx, paidNow: fd.paidNow, invoice });
       } else if (kind === "inspect") {
@@ -5424,7 +5446,7 @@ function bind() {
           items[id] = val;
         });
         const missing = Object.keys(items).filter((k) => !items[k]);
-        if (missing.length) { alert("Check every part first. " + missing.length + " not checked yet."); const first = form.querySelector(`.inspect-part[data-part="${missing[0]}"]`); if (first) first.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+        if (missing.length) { notice("Check every part first. " + missing.length + " not checked yet."); const first = form.querySelector(`.inspect-part[data-part="${missing[0]}"]`); if (first) first.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
         const need = Object.keys(items).filter((k) => items[k] === "warn" || items[k] === "fail");
         const files = [...form.querySelectorAll(".js-shot")];
         for (const inp of files) {
@@ -5469,15 +5491,15 @@ function bind() {
         await act("log_farm_work", fd);
       } else if (kind === "sale") {
         try { await act("create_fruit_sale", fd); }
-        catch (err) { alert(err.message); return; }
+        catch (err) { notice(err.message); return; }
       } else if (kind === "capital") {
-        try { await act("save_capital", fd); } catch (err) { alert(err.message); return; }
+        try { await act("save_capital", fd); } catch (err) { notice(err.message); return; }
         toast("Capital saved");
       } else if (kind === "cash") {
         await act("add_cash", fd);
       } else if (kind === "spend") {
         if (fd.tag === "trucking" && fd.activity === "to_driver") {
-          if (!fd.driverId) { alert("Choose the driver receiving the float"); return; }
+          if (!fd.driverId) { notice("Choose the driver receiving the float"); return; }
           try { await act("send_float", { ...fd, toDriverId: fd.driverId }); } catch (err) { return; }
         } else {
           try { await act("add_cash", { ...fd, direction: "out", category: fd.activity }); } catch (err) { return; }
@@ -5491,7 +5513,7 @@ function bind() {
         const inp = form.querySelector(".js-doc-file");
         let file = inp.dataset.src || "";
         if (!file && inp.files && inp.files[0]) file = await readDocFile(inp.files[0]);
-        if (!file) { alert("Attach a photo or PDF of the document"); return; }
+        if (!file) { notice("Attach a photo or PDF of the document"); return; }
         try { await act("save_doc", { ...fd, tag: form.dataset.tag, file, fileName: inp.dataset.name || "", mime: inp.dataset.mime || "" }); } catch (err) { return; }
       } else if (kind === "finalize-request") {
         try { await act("finalize_request", { id: form.dataset.id }); } catch (err) { return; }
@@ -5536,7 +5558,7 @@ function bind() {
       } else if (kind === "fleet-task") {
         const parts = [...form.querySelectorAll("input[name=parts]:checked")].map((i) => i.value);
         const partNames = {}; form.querySelectorAll("input[name=parts]:checked").forEach((i) => { partNames[i.value] = i.dataset.name; });
-        if (!parts.length && !String(fd.instructions || "").trim()) { alert("Pick the parts to check or write instructions for the driver"); return; }
+        if (!parts.length && !String(fd.instructions || "").trim()) { notice("Pick the parts to check or write instructions for the driver"); return; }
         try { await act("create_fleet_task", { ...fd, parts, partNames }); } catch (err) { return; }
         location.hash = "#trucks-work";
       } else if (kind === "task-back") {
@@ -5547,7 +5569,7 @@ function bind() {
         for (const box of boxes) {
           const p = box.dataset.part;
           const v = (box.querySelector("input[type=radio]:checked") || {}).value;
-          if (!v) { alert("Mark " + box.querySelector(".tp-name").textContent + ": OK, needs attention, or not OK"); return; }
+          if (!v) { notice("Mark " + box.querySelector(".tp-name").textContent + ": OK, needs attention, or not OK"); return; }
           items[p] = v;
         }
         for (const inp of form.querySelectorAll(".js-part-photo")) {
@@ -5556,7 +5578,7 @@ function bind() {
           let src = inp.dataset.src || "";
           if (!src && inp.files && inp.files[0]) src = await compressPhoto(inp.files[0]);
           if (src) photos[p] = src;
-          else if (form.dataset.needphoto === "1") { alert("Add a photo" + (p === "work" ? " of the work" : " for " + (inp.closest(".task-part").querySelector(".tp-name").textContent))); return; }
+          else if (form.dataset.needphoto === "1") { notice("Add a photo" + (p === "work" ? " of the work" : " for " + (inp.closest(".task-part").querySelector(".tp-name").textContent))); return; }
         }
         const vb = form.querySelector(".js-voice-if-bad"), voiceOn = !vb || !vb.hidden;
         try { await act("complete_fleet_task", { id: form.dataset.id, items, photos, voice: voiceOn ? fd.voice || "" : "", voiceSec: voiceOn ? fd.voiceSec : 0, driverNote: fd.driverNote, odometerKm: fd.odometerKm }); } catch (err) { return; }
@@ -5566,7 +5588,7 @@ function bind() {
       } else if (kind === "issue") {
         const media = window.__issueMedia || { photos: [], voice: "", sec: 0 };
         if (!fd.title && !fd.note && !media.voice && !media.photos.length) {
-          alert("Add a photo, a voice note, or a short line.");
+          notice("Add a photo, a voice note, or a short line.");
           return;
         }
         await act("report_issue", {
@@ -6105,7 +6127,7 @@ function bindMedia() {
         if (sec >= cap) stop.click();
       }, 1000);
     } catch (err) {
-      alert("Mic not available.");
+      notice("Mic not available.");
     }
   };
   stop.onclick = () => {
@@ -6340,10 +6362,10 @@ function bindRouteCalc() {
       say("No live location for this truck yet");
       return;
     }
-    if (!navigator.geolocation) { alert("GPS not available"); return; }
+    if (!navigator.geolocation) { notice("GPS not available"); return; }
     navigator.geolocation.getCurrentPosition(
       (pos) => setNow({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-      () => alert("Allow location for truck now"),
+      () => notice("Allow location for truck now"),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
     );
   };
