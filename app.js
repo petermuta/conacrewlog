@@ -100,6 +100,7 @@ function badge(status) {
   const map = {
     idle: "green",
     paid: "green",
+    due: "gold",
     pending: "gold",
     ok: "green",
     fail: "red",
@@ -3155,7 +3156,9 @@ function homeAttn() {
   const issN = issuesWaiting(); if (issN) attn.push(["#trucks-issues", "red", `${issN} repair${issN > 1 ? "s" : ""} to fix`, "Fleet"]);
   const phones = DATA.me.assistant ? 0 : phonesWaiting(); if (phones) attn.push(["#team", "gold", `${phones} new phone${phones > 1 ? "s" : ""} to approve`, "Team"]);
   const bkN = bookingsWaiting().length; if (bkN) attn.push(["#trucks-book", "gold", `${bkN} client booking${bkN > 1 ? "s" : ""} to answer`, "Fleet"]);
-  const payN = payWaiting(); if (payN) attn.push(["#money-pay", "purple", `${payN} payment${payN > 1 ? "s" : ""} waiting`, "Payroll"]);
+  let salN = 0;
+  (DATA.drivers || []).forEach((d) => { owedTo("driver", d, DATA.payStubs, DATA).waiting.filter((w) => w.kind === "month" && w.dueOn).forEach((w) => { salN++; attn.push(["#money-pay", "purple", `${d.name} · salary due${w.dueOn === todayYmd() ? " today" : " since " + fmtDay(w.dueOn)}`, "Payroll"]); }); });
+  const payN = payWaiting() - salN; if (payN > 0) attn.push(["#money-pay", "purple", `${payN} payment${payN > 1 ? "s" : ""} waiting`, "Payroll"]);
   (DATA.alerts || []).forEach((a) => attn.push([a.href || "#trucks", a.tone === "bad" ? "red" : "gold", a.text, ""]));
   return attn;
 }
@@ -3188,6 +3191,13 @@ function calBook() {
   }
   if (scope !== "all") (DATA.disbursements || []).forEach((f) => add(f.date, { biz: scope, title: "Float received", sub: ugx(f.amountUgx) + (f.note ? " · " + f.note : ""), href: scope === "cane" ? "#cane-spend" : "#passion-spend" }));
   if (scope === "all") {
+    (DATA.drivers || []).filter((d) => driverPlan(d) !== "trip" && d.payDay).forEach((d) => {
+      for (let i = -2; i <= 3; i++) {
+        const ym = thisMonth(i), due = payDayOf(d, ym);
+        const paid = (DATA.payStubs || []).some((s) => s.personId === d.id && s.kind === "month" && s.refId === ym && realPaid(s));
+        add(due, { biz: "fleet", title: `Pay day · ${d.name}`, sub: `Salary ${monthName(ym)}${d.monthRateUgx ? " · " + ugx(d.monthRateUgx) : ""}`, status: paid ? "paid" : due <= todayYmd() ? "due" : "", href: "#money-pay" });
+      }
+    });
     const BIZ = { trucking: "fleet", sugarcane: "cane", passion: "passion" };
     flowRows("", "", "all", "").filter(countsInTotals).forEach((c) => { const d = calDay10(c.date); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return; (book[d] = book[d] || { ev: [], money: [] }).money.push({ ...c, biz: BIZ[c.tag] || "office" }); });
   }
@@ -3644,6 +3654,12 @@ function thisMonth(offset) {
 }
 
 // ---- who is owed what ----
+// the date a monthly salary is due in month ym ("2026-12"), or "" when no pay day is set
+function payDayOf(person, ym) {
+  const d = Number(person && person.payDay) || 0; if (!d) return "";
+  const [y, m] = ym.split("-").map(Number), last = new Date(y, m, 0).getDate();
+  return ym + "-" + String(Math.min(d, last)).padStart(2, "0");
+}
 function driverPlan(d) {
   const p = d.payPlan || d.payType || "trip";
   return ["trip", "month", "both"].includes(p) ? p : "trip";
@@ -3674,7 +3690,7 @@ function deliveredOn(j) {
 function owedTo(kind, person, stubs, src) {
   const mine = (stubs || []).filter((s) => s.personId === person.id);
   const paidRef = (refId, k) => mine.some((s) => realPaid(s) && s.refId === refId && (!k || s.kind === k || (k === "trip" && !s.kind)));
-  const waiting = [];
+  const waiting = [], upcoming = [];
   if (kind === "driver") {
     const plan = driverPlan(person);
     if (plan !== "month") {
@@ -3691,7 +3707,8 @@ function owedTo(kind, person, stubs, src) {
     if (plan !== "trip") {
       [thisMonth(-1), thisMonth(0)].filter((ym) => ym >= PAY_START).forEach((ym) => {
         if (paidRef(ym, "month")) return;
-        waiting.push({ kind: "month", refId: ym, title: "Salary · " + monthName(ym), sub: ym === thisMonth(0) ? "This month" : "Last month", date: "", amount: Number(person.monthRateUgx) || 0 });
+        const due = payDayOf(person, ym), item = { kind: "month", refId: ym, title: "Salary · " + monthName(ym), sub: due ? "Pay day " + fmtDay(due) : ym === thisMonth(0) ? "This month" : "Last month", date: "", amount: Number(person.monthRateUgx) || 0, dueOn: due };
+        if (due && due > todayYmd()) upcoming.push({ ...item, early: true }); else waiting.push(item);
       });
     }
   } else if (kind === "cane") {
@@ -3709,7 +3726,7 @@ function owedTo(kind, person, stubs, src) {
   }
   waiting.sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const paid = mine.filter(realPaid).sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)));
-  return { waiting, paid, sums: paySums(mine) };
+  return { waiting, upcoming, paid, sums: paySums(mine) };
 }
 
 // ---- shared form parts ----
@@ -4862,6 +4879,7 @@ function profileForm(kind, person) {
         </select></label>
         <label class="lbl js-plan-trip">Allowance per load (UGX)<input class="field" name="tripAllowanceUgx" inputmode="numeric" value="${person.tripAllowanceUgx || ""}" placeholder="e.g. 50000" /></label>
         <label class="lbl js-plan-month">Monthly salary (UGX)<input class="field" name="monthRateUgx" inputmode="numeric" value="${person.monthRateUgx || ""}" placeholder="e.g. 900000" /></label>
+        <label class="lbl js-plan-month">Pay day each month<input class="field" name="payDay" type="number" min="1" max="31" inputmode="numeric" value="${person.payDay || ""}" placeholder="e.g. 15" /></label>
       </div>` : kind === "cane" ? `<div class="grid g2">
         <label class="lbl">Pay per delivered trip (UGX)<input class="field" name="perTripUgx" inputmode="numeric" value="${person.perTripUgx || ""}" placeholder="e.g. 30000" /></label>
       </div>` : `<div class="grid g2">
@@ -5009,10 +5027,10 @@ function workerCard(kind, person, src) {
     </details>
     ${profileForm(kind, person)}
     <p class="eyebrow" style="margin-top:14px">Waiting to be paid</p>
-    ${o.waiting.length ? o.waiting.map((w) => `<details class="pay-line due">
+    ${o.waiting.length || o.upcoming.length ? o.waiting.concat(o.upcoming).map((w) => `<details class="pay-line due${w.early ? " early" : ""}">
       <summary>
-        <div><b>${esc(w.title)}</b><div class="muted">${esc(w.sub)}${w.date ? " · " + (w.kind === "trip" ? "delivered " : "") + fmtDay(w.date) : ""}</div></div>
-        <div class="due-right"><b class="amt">${w.amount ? ugx(w.amount) : "Set amount"}</b><span class="btn btn-primary btn-sm">Pay</span></div>
+        <div><b>${esc(w.title)}</b>${w.early ? ` <span class="badge blue">Due ${esc(fmtDay(w.dueOn))}</span>` : ""}<div class="muted">${esc(w.sub)}${w.date ? " · " + (w.kind === "trip" ? "delivered " : "") + fmtDay(w.date) : ""}</div></div>
+        <div class="due-right"><b class="amt">${w.amount ? ugx(w.amount) : "Set amount"}</b><span class="btn ${w.early ? "btn-ghost" : "btn-primary"} btn-sm">${w.early ? "Pay early" : "Pay"}</span></div>
       </summary>
       ${payForm(kind, person, w)}
     </details>`).join("") : `<p class="muted" style="margin-top:6px">All paid up.</p>`}
