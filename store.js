@@ -2276,6 +2276,7 @@ function applyAction(db, user, body) {
       blockId: body.blockId || "",
       driverId: body.driverId || "",
     };
+    if (body.ownMoney === "1") row.ownMoney = true; // paid with the owner's own money (saved as capital too)
     if (row.direction === "out") {
       if (row.amountUgx <= 0) throw new Error("Enter the amount");
       Object.assign(row, payeeFrom(body, body.payee === "1"));
