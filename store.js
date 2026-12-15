@@ -2373,6 +2373,7 @@ function applyAction(db, user, body) {
     if (!rec) throw new Error("Worker not found");
     ["payPlan", "payMethod", "payPhone", "bankName", "bankAccount", "accountName"].forEach((k) => { if (body[k] !== undefined) rec[k] = String(body[k]).trim(); });
     ["tripAllowanceUgx", "monthRateUgx", "perTripUgx", "perSaleUgx", "perSalePct"].forEach((k) => { if (body[k] !== undefined) rec[k] = Number(body[k]) || 0; });
+    if (body.payDay !== undefined) rec.payDay = Math.max(0, Math.min(31, Math.round(Number(body.payDay) || 0))); // 0 = no set day
     if (body.who === "driver" && body.payPlan) rec.payType = body.payPlan === "month" ? "month" : "trip";
   }
 
