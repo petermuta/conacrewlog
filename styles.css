@@ -1534,3 +1534,4 @@ a.mx-t { display: block; padding: 14px; color: inherit; text-decoration: none; }
 .ask-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .ask-btns .btn { min-height: 48px; }
 .btn-danger { background: #d8432f; color: #fff; border: 0; }
+.ask-btns.one { grid-template-columns: 1fr; }
