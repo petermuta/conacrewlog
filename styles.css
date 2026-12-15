@@ -1564,3 +1564,16 @@ a.mx-t { display: block; padding: 14px; color: inherit; text-decoration: none; }
 .admin-nav .sub.fleet4 a.attn { background: transparent; color: #d7e3ef; border-color: rgba(255,255,255,.16); font-weight: 700; }
 .admin-nav .sub.fleet4 a.on, .admin-nav .sub.fleet4 a.attn.on { background: #fff; color: #10243f; border-color: #fff; box-shadow: none; }
 .admin-nav .sub.fleet4 .attn-n { background: #f5c400; color: #101a30; }
+.admin-nav .sub.fleet4.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.admin-nav .sub.fleet4.n5 a { font-size: 13px; padding: 9px 2px; }
+.admin-nav .sub.fleet4.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fl-head { padding: 16px 18px; margin-top: 14px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; }
+.fl-head span { font-weight: 700; } .fl-head b { font-size: 26px; grid-row: span 2; align-self: center; white-space: nowrap; } .fl-head small { color: rgba(244,247,251,.6); }
+.fl-more { margin-top: 14px; }
+.fl-more .flow-filters { margin-top: 10px; }
+.pay-sum { margin: 10px 0 0; }
+.sum-strip { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); font-size: 14px; color: rgba(244,247,251,.7); }
+.sum-strip b { color: var(--ink, #f4f7fb); font-size: 15px; margin-left: 4px; }
+.fl-avail { margin: 8px 0 0; }
+.ns-add > summary { cursor: pointer; }
+.row.keep > h2 { white-space: nowrap; margin-right: 10px; }

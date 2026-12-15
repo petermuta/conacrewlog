@@ -485,7 +485,7 @@ function bizBar() {
     fleet: [["#trucks-jobs", "Loads", bookingsWaiting().length], ["#trucks", "Trucks", (DATA.inspections || []).filter(inspNeedsAction).length], ["#trucks-todo", "To do", work + iss], ["#trucks-docs", "Docs", docsWaiting("trucking")]],
     cane: [["#cane", "Board"], ["#cane-new", "New buy"], ["#cane-sell", "Sell"], ["#cane-docs", "Docs", docsWaiting("sugarcane")]],
     passion: [["#passion", "Blocks"], ["#field", "Work"], ["#passion-sell", "Sell"], ["#passion-docs", "Docs", docsWaiting("passion")]],
-    money: [["#money", "Overview", reqAll], ["#money-tx", "Entries"], ["#money-owed", "Owed", owedDue()], ["#money-adv", "Float", reqAll + advUnconfirmed()], ["#money-pay", "Pay", pay], ...(["#money-profit", "#money-capital", "#money-tax"].includes(h) ? [[h, { "#money-profit": "Profit", "#money-capital": "Capital", "#money-tax": "Tax" }[h]]] : [])],
+    money: [["#money", "Overview", reqAll], ["#money-tx", "Entries"], ["#money-owed", "Owed", owedDue()], ["#money-adv", "Floats", reqAll + advUnconfirmed()], ["#money-pay", "Pay", pay]],
     home: [["#home", "Calendar"], ["#today", "Today list"], ...(DATA.me.assistant ? [] : [["#team", "Team & logins", phones], ["#team-live", "Team live"]])],
   }[biz] || [];
   return `<nav class="admin-nav">
@@ -496,7 +496,8 @@ function bizBar() {
       <a class="${biz === "passion" ? "on" : ""}" href="#passion">Passion${dot(docsWaiting("passion"))}</a>
       <a class="${biz === "money" ? "on" : ""}" href="#money">Money${dot(pay + reqAll)}</a>
     </div>
-    ${subs.length ? `<div class="sub${biz === "fleet" ? " fleet4" : ""}">${subs.map(([href, label, n, g], i) => `${i && g && g !== subs[i - 1][3] ? `<span class="sub-gap" aria-hidden="true"></span>` : ""}<a class="${(biz === "fleet" ? fleetOn(h) : h) === href ? "on" : ""} ${n ? "attn" : ""}" href="${href}">${label}${n ? ` <span class="attn-n">${n}</span>` : ""}</a>`).join("")}</div>${biz === "fleet" ? "" : pagePick(subs, h)}` : ""}
+    ${subs.length ? (() => { const row = ["fleet", "money", "cane", "passion"].includes(biz), on = row ? tabOn(biz, h, subs) : h;
+      return `<div class="sub${row ? " fleet4 n" + subs.length : ""}">${subs.map(([href, label, n, g], i) => `${i && g && g !== subs[i - 1][3] ? `<span class="sub-gap" aria-hidden="true"></span>` : ""}<a class="${on === href ? "on" : ""} ${n ? "attn" : ""}" href="${href}">${label}${n ? ` <span class="attn-n">${n}</span>` : ""}</a>`).join("")}</div>${row ? "" : pagePick(subs, h)}`; })() : ""}
   </nav>`;
 }
 function advUnconfirmed() { return (DATA.disbursements || []).filter((f) => f.status === "sent").length; }
@@ -509,7 +510,14 @@ function bizMoneyStrip(tag) {
   const n = openRequests(tag).length;
   return `<a class="biz-money js-bizmoney" data-biz="${tag}" href="#money"><span><i>In this month</i><b class="pos">${ugx(i)}</b></span><span><i>Out this month</i><b class="neg">${ugx(o)}</b></span><span><i>With the team</i><b>${ugx(held)}</b></span><span class="chev">›</span>${n ? `<span class="badge gold bm-req">${n} money request${n > 1 ? "s" : ""}</span>` : ""}</a>`;
 }
-// Fleet has four tabs; the pages behind each light up their tab
+// Sections shown as a row of tabs: the pages behind each tab light it up
+function tabOn(biz, h, subs) {
+  if (biz === "fleet") return fleetOn(h);
+  const n = h.replace(/^#/, "").split("/")[0];
+  if (biz === "money" && ["money-profit", "money-capital", "money-tax", "money-spend"].includes(n)) return "#money";
+  if (biz === "cane" && (n === "cane-id" || h.startsWith("#cane/"))) return "#cane";
+  const hit = subs.find(([href]) => href === h); return hit ? h : (subs[0] || [""])[0];
+}
 function fleetOn(h) {
   const n = h.replace(/^#/, "").split("/")[0];
   if (["trucks-jobs", "trucks-book", "trucks-trash", "trucks-new", "trucks-paid", "trucks-bookload"].includes(n)) return "#trucks-jobs";
@@ -626,11 +634,13 @@ function fleetReport(from, to) {
   const rep = Object.fromEntries(trucks.map((t) => [t.id, blank(t)])); rep._none = blank(null);
   const floatIds = new Set((DATA.disbursements || []).map((f) => f.id));
   const at = (id) => rep[id] || rep._none;
+  const countedIn = new Set(flowRows("trucking", "", "all", "").filter((c) => countsInTotals(c) && c.direction === "in").map((c) => c.id));
   const cost = (r, cat, amt) => { const g = COST_GROUP[cat] || "Other"; r.costs[g] = (r.costs[g] || 0) + (Number(amt) || 0); };
   (DATA.cash || []).forEach((c) => {
     if ((c.tag || "") !== "trucking" || !inP(c.date)) return;
     const tid = c.truckId || jobT[c.jobId] || drvT[c.driverId] || "";
-    if (c.direction === "in") { if (c.category === "load_income") at(tid).income += Number(c.amountUgx) || 0; return; }
+    // every money in that the Money page counts (loads, truck hire, refunds…); float money coming back is not income
+    if (c.direction === "in") { if (countedIn.has(c.id)) at(tid).income += Number(c.amountUgx) || 0; return; }
     if (["to_driver", "advance_return"].includes(c.category) || floatIds.has(c.refId)) return; // floats count when they're spent
     cost(at(tid), c.category, c.amountUgx);
   });
@@ -700,12 +710,12 @@ function viewTruckProfit() {
     <div class="seg seg-sm" style="margin-top:14px">${[["month", "This month"], ["lastmonth", "Last month"], ["quarter", "Quarter"], ["year", "Year"], ["all", "All"]].map(([k, l]) => `<button type="button" class="seg-btn ${per === k ? "on" : ""}" data-profitper="${k}">${l}</button>`).join("")}</div>
     <div class="card item profit-total" style="margin-top:12px">
       <div class="profit-head"><span class="eyebrow">Fleet ${profit < 0 ? "loss" : "profit"} · ${esc(title)}</span>${money(profit)}</div>
-      <div class="grid g3 profit-grid">
+      <div class="grid ${tot.km ? "g3" : "g2"} profit-grid">
         <div><span class="eyebrow">Money in</span><b>${ugx(tot.income)}</b></div>
         <div><span class="eyebrow">Costs</span><b>${ugx(tot.cost)}</b></div>
-        <div><span class="eyebrow">Per km</span><b>${perKm(profit, tot.km)}</b></div>
+        ${tot.km ? `<div><span class="eyebrow">Per km</span><b>${perKm(profit, tot.km)}</b></div>` : ""}
       </div>
-      <p class="muted" style="margin:8px 0 0">${tot.loads} load${tot.loads === 1 ? "" : "s"} delivered · ${Math.round(tot.km).toLocaleString()} km${tot.owed ? ` · clients still owe ${ugx(tot.owed)}` : ""}</p>
+      <p class="muted" style="margin:8px 0 0">${tot.loads} load${tot.loads === 1 ? "" : "s"} delivered${tot.km ? " · " + Math.round(tot.km).toLocaleString() + " km" : ""}${tot.owed ? ` · clients still owe ${ugx(tot.owed)}` : ""}</p>
     </div>
     <div class="list" style="margin-top:12px">${rows.map(card).join("")}</div>
     ${none.income || none.costTotal ? `<div class="card item" style="margin-top:10px"><b>Not linked to a truck</b>${facts([["Money in", ugx(none.income)], ...COST_ORDER.filter((g) => none.costs[g]).map((g) => [g, "− " + ugx(none.costs[g])])])}</div>` : ""}
@@ -998,8 +1008,7 @@ function viewProfitHub() {
   const inner = biz === "cane" ? viewBizProfit("sugarcane") : biz === "passion" ? viewBizProfit("passion") : sub === "load" ? viewLoadProfit() : viewTruckProfit();
   const body = inner.replace(/^\s*(<div class="row">)?\s*<h1>[\s\S]*?<\/h1>\s*(<\/div>)?/, "");
   return `<h1>Money · Profit</h1>
-    <div class="seg seg-sm" style="margin-top:6px">${[["fleet", "Fleet"], ["cane", "Cane"], ["passion", "Passion"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-mprof="${k}">${l}</button>`).join("")}</div>
-    ${biz === "fleet" ? `<div class="seg seg-sm" style="margin-top:6px">${[["truck", "By truck"], ["load", "By load"]].map(([k, l]) => `<button type="button" class="seg-btn ${sub === k ? "on" : ""}" data-mproffleet="${k}">${l}</button>`).join("")}</div>` : ""}
+    <div class="seg seg-sm" style="margin-top:6px">${[["fleet", "truck", "Fleet · trucks"], ["fleet", "load", "Fleet · loads"], ["cane", "", "Cane"], ["passion", "", "Passion"]].map(([k, sb, l]) => `<button type="button" class="seg-btn ${biz === k && (!sb || sub === sb) ? "on" : ""}" data-mprof="${k}" ${sb ? `data-mproffleet="${sb}"` : ""}>${l}</button>`).join("")}</div>
     ${body}`;
 }
 function tripTone(j) { return { booked: "gold", to_pickup: "blue", loading: "blue", en_route: "blue", delivered: "green", invoiced: "green" }[j.status] || "blue"; }
@@ -2153,12 +2162,7 @@ function viewCane() {
   return `
     <h1>Cane</h1>
     ${caneTabs("cane")}
-    <div class="grid g4" style="margin-top:14px">
-      <div class="card kpi"><span class="eyebrow">Bought</span><b>${tonnes(k.bought)}</b></div>
-      <div class="card kpi"><span class="eyebrow">Weighed</span><b>${tonnes(k.sold)}</b></div>
-      <div class="card kpi gold"><span class="eyebrow">Owe sellers</span><b>${ugx(k.oweSellers)}</b></div>
-      <div class="card kpi gold"><span class="eyebrow">Mill owes</span><b>${ugx(k.millOwes)}</b></div>
-    </div>
+    <div class="sum-strip"><span>Bought <b>${tonnes(k.bought)}</b></span><span>Weighed <b>${tonnes(k.sold)}</b></span><span>Owe sellers <b class="${k.oweSellers ? "gold-t" : ""}">${ugx(k.oweSellers)}</b></span><span>Mill owes <b class="${k.millOwes ? "gold-t" : ""}">${ugx(k.millOwes)}</b></span></div>
     <div class="card" style="margin-top:14px;overflow:auto">
       <table>
         <thead><tr><th>Seller</th><th></th><th>t</th><th>Buy</th><th></th></tr></thead>
@@ -2245,7 +2249,8 @@ function viewCaneSell() {
   return `
     <h1>Cane</h1>
     ${caneTabs("cane-sell")}
-    <form class="card item form-card" data-form="cane-sale" style="margin-top:14px">
+    <details class="card team-row ns-add" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>New sale to the mill</b><div class="muted">Tonnes, price and the costs of the sale</div></div></summary>
+      <form data-form="cane-sale" style="margin-top:12px">
       <p class="form-step">Sale to the mill</p>
       <div class="grid g2">
         <label class="lbl">Mill<select class="field js-mill" name="millId">${mills.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join("")}<option value="new" ${mills.length ? "" : "selected"}>＋ New mill</option></select></label>
@@ -2270,7 +2275,7 @@ function viewCaneSell() {
       </div>
       <label class="lbl" style="margin-top:10px">Note <span class="muted">(optional)</span><input class="field" name="note" /></label>
       <button class="btn btn-primary wide" style="margin-top:14px">Save sale</button>
-    </form>
+    </form></details>
     <div class="card" style="margin-top:14px;overflow:auto">
       <table>
         <thead><tr><th>Date</th><th>t</th><th>Total</th><th>Costs</th><th>Net</th></tr></thead>
@@ -2317,12 +2322,7 @@ function viewPassion() {
   return `
     <h1>Passion</h1>
     ${farmTabs("passion")}
-    <div class="grid g4" style="margin-top:14px">
-      <div class="card kpi passion"><span class="eyebrow">Stock</span><b>${k.stockKg ?? DATA.stockKg ?? 0} kg</b></div>
-      <div class="card kpi"><span class="eyebrow">Picked</span><b>${k.harvestedKg || 0} kg</b></div>
-      <div class="card kpi"><span class="eyebrow">Sold</span><b>${k.soldKg || 0} kg</b></div>
-      <div class="card kpi gold"><span class="eyebrow">Work cost</span><b>${ugx(k.workCost || 0)}</b></div>
-    </div>
+    <div class="sum-strip"><span>In stock <b>${k.stockKg ?? DATA.stockKg ?? 0} kg</b></span><span>Picked <b>${k.harvestedKg || 0} kg</b></span><span>Sold <b>${k.soldKg || 0} kg</b></span><span>Work cost <b>${ugx(k.workCost || 0)}</b></span></div>
     <div class="card" style="margin-top:14px;overflow:auto">
       <table>
         <thead><tr><th>Block</th><th>Harvest</th><th>Prune</th><th>Spray</th><th>Fertilize</th><th>Weed</th></tr></thead>
@@ -2363,14 +2363,11 @@ function viewField() {
         ${kinds.map(([v, l]) => `<option value="${v}" ${v === kind ? "selected" : ""}>${l}</option>`).join("")}
       </select>
     </label>
-    <div class="grid g2" style="margin-top:14px">
-      <div class="card kpi"><span class="eyebrow">${meta[1]} records</span><b>${rows.length}</b></div>
-      <div class="card kpi gold"><span class="eyebrow">${meta[1]} cost</span><b>${ugx(cost)}</b></div>
-      ${kind === "harvest" ? `<div class="card kpi passion"><span class="eyebrow">Picked</span><b>${kg} kg</b></div>` : ""}
-    </div>
+    <div class="sum-strip"><span>${meta[1]} records <b>${rows.length}</b></span><span>Cost <b>${ugx(cost)}</b></span>${kind === "harvest" ? `<span>Picked <b>${kg} kg</b></span>` : ""}</div>
     ${(() => { const free = (DATA.disbursements || []).filter((f) => f.tag === "passion").reduce((a, f) => a + (f.usages || []).reduce((b, u) => b + unassignedOf(u), 0), 0), onHand = (DATA.disbursements || []).filter((f) => f.tag === "passion" && f.status !== "closed" && f.status !== "sent").reduce((a, f) => a + advLeft(f).left, 0);
-      return `<div class="card item adv-hint"><span class="eyebrow">Float available</span><b>${ugx(advAvailable("passion", true))}</b></div>`; })()}
-    <form class="card item" data-form="farm-work" style="margin-top:14px">
+      return `<p class="muted fl-avail">Float available: <b>${ugx(advAvailable("passion", true))}</b></p>`; })()}
+    <details class="card team-row ns-add" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>Log ${meta[1].toLowerCase()}</b><div class="muted">Block, date, cost and who did it</div></div></summary>
+      <form data-form="farm-work" style="margin-top:12px">
       <p class="eyebrow">${meta[1]}</p>
       <input type="hidden" name="kind" value="${kind}" />
       <div class="tabs" style="margin-top:8px" id="blockPick">
@@ -2384,7 +2381,7 @@ function viewField() {
       ${advSource("passion", { useSpent: true })}
       <div style="margin-top:10px">${extra}</div>
       <button class="btn btn-passion wide" style="margin-top:10px">Save ${meta[1].toLowerCase()}</button>
-    </form>
+    </form></details>
     <div class="card" style="margin-top:14px;overflow:auto">
       <table>
         <thead><tr><th>Date</th><th>Block</th><th>${kind === "harvest" ? "Kg" : meta[2]}</th><th>Cost</th></tr></thead>
@@ -2401,11 +2398,9 @@ function viewPassionSell() {
   return `
     <h1>Passion</h1>
     ${farmTabs("passion-sell")}
-    <div class="grid g2" style="margin-top:14px">
-      <div class="card kpi passion"><span class="eyebrow">Can sell</span><b>${stock} kg</b></div>
-      <div class="card kpi gold"><span class="eyebrow">Sales</span><b>${ugx(DATA.kpis?.weekSales || 0)}</b></div>
-    </div>
-    <form class="card item form-card" data-form="sale" style="margin-top:14px">
+    <div class="sum-strip"><span>Can sell <b>${stock} kg</b></span><span>Sales this week <b>${ugx(DATA.kpis?.weekSales || 0)}</b></span></div>
+    <details class="card team-row ns-add" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>New sale</b><div class="muted">Buyer, kg and what was paid</div></div></summary>
+      <form data-form="sale" style="margin-top:12px">
       <p class="form-step">New sale</p>
       <div class="grid g2">
         <label class="lbl">Buyer<input class="field" name="buyer" required placeholder="Name or market" /></label>
@@ -2425,7 +2420,7 @@ function viewPassionSell() {
         <label class="lbl">What was it for<input class="field" name="expenseNote" /></label>
       </div>
       <button class="btn btn-passion wide" style="margin-top:14px">Save sale</button>
-    </form>
+    </form></details>
     <div class="card" style="margin-top:14px;overflow:auto">
       <table>
         <thead><tr><th>Buyer</th><th>Kg</th><th>Sale</th><th>Paid</th><th>Expense</th></tr></thead>
@@ -2827,7 +2822,7 @@ function viewEntries() {
     return `<details class="ent ${isNew(c) ? "fresh" : ""}">${isNew(c) ? `<span class="ent-new">NEW</span>` : ""}
       <summary><div class="ent-a"><b>${esc(entryTitle(c))}</b>${amt}</div>
         <div class="ent-l">${f ? `<span class="etag ${tagTone}">${esc(f)}</span>` : `<span class="etag ${tagTone}">${esc(BIZ_LABEL[c.tag] || "Company")}</span>`}<span class="etag ${c.fromAdvance ? "t-float" : ""}">${esc(entrySource(c))}</span></div>
-        <div class="ent-l">${c.payeeName && c.direction === "out" && c.category !== "employee_pay" ? "Paid to: " + esc(c.payeeName) + " · " : c.payeeName && c.direction === "in" && c.category === "other_income" ? "From: " + esc(c.payeeName) + " · " : ""}${c.by ? "By " + esc(c.by) : c.fromAdvance ? "On " + esc(c.fromAdvance) + "'s float" : "Older entry"}${time ? " · " + time : ""}</div>
+        <div class="ent-l">${c.payeeName && c.direction === "out" && c.category !== "employee_pay" ? "Paid to: " + esc(c.payeeName) + " · " : c.payeeName && c.direction === "in" && c.category === "other_income" ? "From: " + esc(c.payeeName) + " · " : ""}${c.by ? "By " + esc(c.by) : c.fromAdvance ? "On " + esc(c.fromAdvance) + "'s float" : ""}${time ? " · " + time : ""}</div>
       </summary>
       <div class="ent-d">
         <div class="kv2"><span>What</span><b>${esc(catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Spending"))}</b>
@@ -3986,23 +3981,19 @@ function viewAllAdvances() {
   return `
     <h1>Money · Floats</h1>
     ${advRequestsBlock(biz)}
+    <div class="card fl-head"><span>With the team now</span><b>${ugx(held)}</b><small>${waiting ? waiting + " float" + (waiting > 1 ? "s" : "") + " not confirmed yet" : "Everyone has confirmed"}</small></div>
+    ${ppl.length ? `<div class="card item"><b>By person</b>${ppl.map(([k, e]) => `<button type="button" class="person-line" data-advset="advWho" data-v="${who === k ? "" : k}"><span><b>${esc(e.name)}</b><span class="muted"> · ${esc(e.biz)}</span></span><span class="pl-nums"><span>Holding <b>${ugx(e.held)}</b></span><span class="muted">Spent ${ugx(e.spent)}</span></span></button>`).join("") || `<p class="muted">No one</p>`}</div>` : ""}
+    <div class="row keep" style="margin-top:16px;align-items:center"><h2 style="margin:0">${list.length} float${list.length === 1 ? "" : "s"}</h2>
+      <div class="seg seg-sm">${[["open", "Open"], ["closed", "Closed"], ["all", "All"]].map(([k, l]) => `<button type="button" class="seg-btn ${st === k ? "on" : ""}" data-advset="advSt" data-v="${k}">${l}</button>`).join("")}</div></div>
+    <details class="mx-filters fl-more"><summary>Filters &amp; spending</summary>
     <div class="flow-filters" style="margin-top:18px">
       <select class="field js-advf" data-k="advPer" aria-label="Period">${[["week", "This week"], ["month", "This month"], ["lastmonth", "Last month"], ["quarter", "This quarter"], ["year", "This year"], ["all", "All time"]].map(([k, l]) => `<option value="${k}" ${per === k ? "selected" : ""}>${l}</option>`).join("")}</select>
       <select class="field js-advf" data-k="advWho" aria-label="Person"><option value="">Everyone</option>${peopleOpts.map(([k, e]) => `<option value="${k}" ${who === k ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>
     </div>
     <div class="seg seg-sm" style="margin-top:8px">${[["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-advset="advBiz" data-v="${k}">${l}</button>`).join("")}</div>
-    <div class="grid g4 kpi4" style="margin-top:12px">
-      <div class="card kpi steel"><span class="eyebrow">With the team</span><b>${ugx(held)}</b></div>
-      <div class="card kpi out-kpi"><span class="eyebrow">Spent · ${esc(plabel)}</span><b>${ugx(spent)}</b></div>
-      <div class="card kpi"><span class="eyebrow">Sent · ${esc(plabel)}</span><b>${ugx(sent)}</b></div>
-      <div class="card kpi ${waiting ? "attn-kpi" : ""}"><span class="eyebrow">Not confirmed</span><b>${waiting}</b></div>
-    </div>
-    ${cats.length || ppl.length ? `<div class="adv-sum">
-      <div class="card item"><b>What it was spent on</b>${cats.length ? cats.map(([k, v]) => `<div class="bar-line"><span>${esc(k)}</span><span class="bar"><i style="width:${Math.round((v / max) * 100)}%"></i></span><b>${ugx(v)}</b></div>`).join("") : `<p class="muted">Nothing spent ${esc(plabel.toLowerCase())}</p>`}</div>
-      <div class="card item"><b>By person</b>${ppl.map(([k, e]) => `<button type="button" class="person-line" data-advset="advWho" data-v="${who === k ? "" : k}"><span><b>${esc(e.name)}</b><span class="muted"> · ${esc(e.biz)}</span></span><span class="pl-nums"><span>Holding <b>${ugx(e.held)}</b></span><span class="muted">Spent ${ugx(e.spent)}</span></span></button>`).join("") || `<p class="muted">No one</p>`}</div>
-    </div>` : ""}
-    <div class="row keep" style="margin-top:16px;align-items:center"><h2 style="margin:0">${list.length} float${list.length === 1 ? "" : "s"}</h2>
-      <div class="seg seg-sm">${[["open", "Open"], ["closed", "Closed"], ["all", "All"]].map(([k, l]) => `<button type="button" class="seg-btn ${st === k ? "on" : ""}" data-advset="advSt" data-v="${k}">${l}</button>`).join("")}</div></div>
+      <div class="grid g2" style="margin-top:10px"><div class="card kpi out-kpi"><span class="eyebrow">Spent · ${esc(plabel)}</span><b>${ugx(spent)}</b></div><div class="card kpi"><span class="eyebrow">Sent · ${esc(plabel)}</span><b>${ugx(sent)}</b></div></div>
+      ${cats.length ? `<div class="card item"><b>What it was spent on</b>${cats.length ? cats.map(([k, v]) => `<div class="bar-line"><span>${esc(k)}</span><span class="bar"><i style="width:${Math.round((v / max) * 100)}%"></i></span><b>${ugx(v)}</b></div>`).join("") : `<p class="muted">Nothing spent ${esc(plabel.toLowerCase())}</p>`}</div>` : ""}
+    </details>
     <div class="list" style="margin-top:10px">${list.length ? list.map(card).join("") : `<div class="card item muted">${st === "open" ? "No open floats." : "None for " + esc(plabel.toLowerCase()) + "."}</div>`}</div>
 `;
 }
@@ -5124,11 +5115,7 @@ function viewPayAdmin() {
         ${Object.entries(groups).map(([k, x]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-paybiz="${k}">${x.title}${counts[k] ? ` <span class="count">${counts[k]}</span>` : ""}</button>`).join("")}
       </div>
     </div>
-    <div class="grid g3" style="margin-top:10px">
-      <div class="card kpi gold"><span class="eyebrow">${g.title} paid this week</span><b>${ugx(allSums.week)}</b></div>
-      <div class="card kpi"><span class="eyebrow">This month</span><b>${ugx(allSums.month)}</b></div>
-      <div class="card kpi steel"><span class="eyebrow">Year to date</span><b>${ugx(allSums.ytd)}</b></div>
-    </div>
+    <p class="muted pay-sum">${g.title} paid this month <b>${ugx(allSums.month)}</b> · this year <b>${ugx(allSums.ytd)}</b></p>
     ${payPicker(g)}`;
 }
 function payPicker(g) {
@@ -5138,11 +5125,12 @@ function payPicker(g) {
   const person = g.people.find((p) => p.id === pick);
   const owed = (p) => { const o = owedTo(g.kind, p, DATA.payStubs, DATA); return { n: o.waiting.length, amt: o.waiting.reduce((s, w) => s + (w.amount || 0), 0) }; };
   const who = g.kind === "driver" ? "driver" : "person";
-  return `<label class="lbl" style="margin-top:14px">Pay ${who}<select class="field js-payperson" data-key="${key}">
-      <option value="">— Choose ${who} —</option>
-      ${g.people.map((p) => { const o = owed(p); return `<option value="${esc(p.id)}" ${p.id === pick ? "selected" : ""}>${esc(p.name)}${o.n ? ` · ${o.n} waiting${o.amt ? " · " + ugx(o.amt) : ""}` : " · paid up"}</option>`; }).join("")}
-    </select></label>
-    ${person ? `<div class="list" style="margin-top:12px">${workerCard(g.kind, person, DATA)}</div>` : `<div class="card" style="padding:4px 14px;margin-top:12px">${g.people.map((p) => { const o = owed(p); return `<button type="button" class="pay-line pick-row js-pickpay ${o.n ? "flash" : ""}" data-id="${esc(p.id)}" data-key="${key}"><div><b>${esc(p.name)}</b><div class="muted">${o.n ? o.n + " waiting" : "Paid up"}</div></div><b class="amt">${o.amt ? ugx(o.amt) : ""}</b></button>`; }).join("")}</div>`}`;
+  // what each person is due next, in words: "Salary · December · due 15 Dec", "2 loads"
+  const next = (p) => { const o = owedTo(g.kind, p, DATA.payStubs, DATA); const w = o.waiting, u = o.upcoming || [];
+    if (w.length) return w.length === 1 ? w[0].title + (w[0].dueOn ? " · due since " + fmtDay(w[0].dueOn) : "") : w.length + " things waiting";
+    if (u.length) return u[0].title + " · due " + fmtDay(u[0].dueOn);
+    return "Paid up"; };
+  return `    ${person ? `<button type="button" class="btn btn-ghost btn-sm js-pickpay" data-id="" data-key="${key}" style="margin-top:12px">‹ All ${who === "driver" ? "drivers" : "people"}</button><div class="list" style="margin-top:10px">${workerCard(g.kind, person, DATA)}</div>` : `<div class="card" style="padding:4px 14px;margin-top:12px">${g.people.map((p) => { const o = owed(p); return `<button type="button" class="pay-line pick-row js-pickpay ${o.n ? "flash" : ""}" data-id="${esc(p.id)}" data-key="${key}"><div><b>${esc(p.name)}</b><div class="muted">${esc(next(p))}</div></div><b class="amt">${o.amt ? ugx(o.amt) : ""}</b></button>`; }).join("")}</div>`}`;
 }
 
 // ───────────── Worker "My pay" (driver, cane manager, passion manager) ─────────────
@@ -5327,8 +5315,7 @@ function bind() {
   document.querySelectorAll("[data-owedtab]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("owedTab", b.dataset.owedtab); route(); }; });
   document.querySelectorAll(".js-buyerpaid").forEach((b) => { b.onclick = () => openBuyerPaid(b.dataset.id); });
   document.querySelectorAll(".js-owedpay").forEach((a) => { a.onclick = () => sessionStorage.setItem("owedTab", "pay"); });
-  document.querySelectorAll("[data-mprof]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("mprofBiz", b.dataset.mprof); route(); }; });
-  document.querySelectorAll("[data-mproffleet]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("mprofFleet", b.dataset.mproffleet); route(); }; });
+  document.querySelectorAll("[data-mprof]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("mprofBiz", b.dataset.mprof); if (b.dataset.mproffleet) sessionStorage.setItem("mprofFleet", b.dataset.mproffleet); route(); }; });
   bindSrcSplit(document);
   document.querySelectorAll(".js-editpay").forEach((b) => { b.onclick = () => openEditPay(b.dataset.id); });
   document.querySelectorAll("[data-insptab]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("inspTab", b.dataset.insptab); route(); }; });
