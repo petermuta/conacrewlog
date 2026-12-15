@@ -2774,6 +2774,7 @@ function viewEntries() {
         ${c.note ? `<span>Note</span><b>${esc(c.note)}</b>` : ""}
         <span>Entered</span><b>${c.by ? esc(c.by) + " · " : ""}${fmtDay(c.date)}${time ? ", " + time : ""}</b></div>
         ${links ? `<p class="ent-links">${links}</p>` : ""}
+        ${DATA.me.role === "admin" && String(c.id).startsWith("k") ? (!c.refId && !c.bookingId && !["load_income", "advance_return"].includes(c.category) ? `<button type="button" class="btn btn-sm ent-del js-delcash" data-id="${esc(c.id)}">Delete entry</button>` : `<p class="muted" style="font-size:13px;margin-top:8px">Made from a ${c.category === "load_income" || c.bookingId ? "load or booking" : c.category === "employee_pay" ? "pay record" : c.category === "diesel" ? "fuel log" : c.category === "workshop" ? "repair" : "float or sale"}: to remove it, undo it on that page.</p>`) : ""}
         ${DATA.me.role === "admin" && countsInTotals(c) && c.direction === "out" && String(c.id).startsWith("k") ? `<label class="check" style="margin-top:8px"><input type="checkbox" class="js-invest" data-id="${esc(c.id)}" ${c.invest ? "checked" : ""}/> Investment (lasts for years, not this month's cost)</label>` : ""}
       </div></details>`;
   };
@@ -2823,6 +2824,21 @@ function bindMoney2() {
   document.querySelectorAll("[data-dirgo]").forEach((a) => { a.onclick = () => { ["mClass", "mGroup", "mWho", "mNew"].forEach((k) => sessionStorage.removeItem(k)); sessionStorage.setItem("mDir", a.dataset.dirgo); }; });
   document.querySelectorAll("[data-newonly]").forEach((a) => { a.onclick = () => { ["mDir", "mClass", "mGroup", "mWho"].forEach((k) => sessionStorage.removeItem(k)); sessionStorage.setItem("mNew", "1"); sessionStorage.removeItem("entriesBase"); }; });
   document.querySelectorAll(".js-invest").forEach((x) => { x.onchange = () => act("set_invest", { id: x.dataset.id, on: x.checked ? "1" : "" }).catch(() => {}); });
+  document.querySelectorAll(".js-delcash").forEach((b) => { b.onclick = async () => {
+    const c = (DATA.cash || []).find((x) => x.id === b.dataset.id); if (!c) return;
+    const what = `${ugx(c.amountUgx)} ${c.direction === "in" ? "money in" : "expense"}${c.payeeName ? (c.direction === "in" ? " from " : " to ") + c.payeeName : ""} on ${fmtDay(c.date)}`;
+    if (!(await askYes(`Delete this ${what}? This can't be undone.`))) return;
+    // an expense paid with own money also saved capital: offer to remove that too
+    const cap = c.direction === "out" ? (DATA.capital || []).find((k) => k.amountUgx === c.amountUgx && k.tag === c.tag && k.date === c.date && /from my own money/i.test(k.note || "") && (!c.payeeName || String(k.note).includes(c.payeeName))) : null;
+    try { await act("delete_cash", { id: c.id }); } catch (e) { return; }
+    if (cap && (await askYes(`Also delete the ${ugx(cap.amountUgx)} capital saved with it on ${fmtDay(cap.date)} (paid from your own money)? Keep it if it belongs to a payment you are keeping.`, "Delete capital too"))) { try { await act("delete_capital", { id: cap.id }); } catch (e) {} }
+    toast("Deleted · saving to the office…");
+    try { await Conacrew.syncNow(); } catch (e) {}
+    const back = (Conacrew.db().cash || []).some((x) => x.id === c.id);
+    if (back) { try { DATA = Conacrew.bootstrap(); } catch (e) {} route(); notice("The office copy sent this entry back, so it isn't deleted yet. Send Claude this code: " + c.id); }
+    else if (Conacrew.server !== "ok") notice("Deleted on this phone. It will be removed from the office copy when the phone is back online.");
+    else toast("Entry deleted");
+  }; });
   document.querySelectorAll(".js-delcap").forEach((b) => { b.onclick = async () => {
     if (!(await askYes("Delete this capital entry?"))) return;
     const id = b.dataset.id;
