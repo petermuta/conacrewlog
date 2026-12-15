@@ -2679,6 +2679,42 @@ function bars(list, tone, dir) {
   return list.length ? list.map((x) => `<button type="button" class="mbar js-mgroup" data-dir="${dir}" data-g="${x.k}"><div class="mbar-r"><span>${esc(x.name)}</span><span><b>${ugx(x.amt)}</b> <small>· ${x.n}</small></span></div><div class="mbar-t"><i style="width:${Math.max(3, Math.round((x.amt / max) * 100))}%;background:${tone}"></i></div></button>`).join("") : `<p class="muted" style="margin:10px 0">Nothing yet.</p>`;
 }
 function moneySeenBase() { try { return localStorage.getItem("moneySeen") || ""; } catch (e) { return ""; } }
+// Where the cash is (all time): earned + owner's own money − paid out (split by whose money paid) − money with the team
+function cashStory(biz) {
+  const inBiz = (c) => !biz || c.tag === biz || (biz === "overhead" && !["trucking", "sugarcane", "passion"].includes(c.tag));
+  const counted = flowRows(biz, "", "all", "").filter(countsInTotals);
+  const earned = counted.filter((c) => c.direction === "in").reduce((x, c) => x + (c.amountUgx || 0), 0);
+  const outs = counted.filter((c) => c.direction === "out");
+  const paid = outs.reduce((x, c) => x + (c.amountUgx || 0), 0);
+  const caps = (DATA.capital || []).filter((c) => c.kind !== "asset" && inBiz(c));
+  const own = caps.reduce((x, c) => x + (c.amountUgx || 0), 0);
+  // expenses paid with own money: marked when saved, or matched to an "own money" capital entry of the same amount near the same day
+  const free = caps.filter((k) => /own money/i.test(k.note || ""));
+  const ownPaid = [];
+  outs.forEach((c) => {
+    if (c.ownMoney) { ownPaid.push(c); const i = free.findIndex((k) => k.amountUgx === c.amountUgx && k.tag === c.tag); if (i >= 0) free.splice(i, 1); return; }
+  });
+  outs.forEach((c) => {
+    if (c.ownMoney || !String(c.id).startsWith("k")) return;
+    const i = free.findIndex((k) => k.amountUgx === c.amountUgx && k.tag === c.tag && Math.abs((new Date(k.date) - new Date(c.date)) / 864e5) <= 7 && (!c.payeeName || String(k.note).toLowerCase().includes(String(c.payeeName).toLowerCase())));
+    if (i >= 0) { ownPaid.push(c); free.splice(i, 1); }
+  });
+  const fromOwn = ownPaid.reduce((x, c) => x + (c.amountUgx || 0), 0);
+  const bal = (DATA.cash || []).filter(inBiz).reduce((x, c) => x + (c.direction === "in" ? 1 : -1) * (c.amountUgx || 0), 0) + own;
+  const team = earned + own - paid - bal; // floats sent and not yet spent or returned
+  const who = [...new Set(ownPaid.map((c) => c.payeeName).filter(Boolean))].slice(0, 3).join(", ");
+  const line = (l, v, cls, sub) => `<div class="cs-line${sub ? " sub" : ""}"><span>${l}</span><b class="${cls || ""}">${v}</b></div>`;
+  return `<div class="card cs-card">
+    <span class="mx-lbl">Where the cash is · all time</span>
+    <div class="cs-top"><span>Cash in the business</span><b class="${bal < 0 ? "neg" : ""}">${signed(bal)}</b></div>
+    ${line("Earned (money in)", "+" + ugx(earned), "pos")}
+    ${line("Your own money put in (capital)", "+" + ugx(own), "gold-t")}
+    ${line("Paid out", "−" + ugx(paid), "neg")}
+    ${fromOwn ? line("from your own money" + (who ? " · " + esc(who) : ""), ugx(fromOwn), "", 1) + line("from business money", ugx(paid - fromOwn), "", 1) : ""}
+    ${Math.abs(team) >= 1 ? line(team > 0 ? "With the team (floats not yet spent)" : "Returned or moved", (team > 0 ? "−" : "+") + ugx(Math.abs(team)), "", 0) : ""}
+    <p class="muted cs-note">Profit above counts every cost, whoever paid it. Cash shows what is left: money you paid from your own pocket doesn't reduce it.</p>
+  </div>`;
+}
 function viewMoneyHome(tag) {
   // one clear answer first (profit), then two buttons, then a few tiles; details only on tap
   const period = sessionStorage.getItem("flowPeriod") || "month";
@@ -2711,7 +2747,6 @@ function viewMoneyHome(tag) {
         <a href="#money-tx" data-dirgo="in"><span>Money in</span><b class="pos">${ugx(pl.inn)}</b></a>
         <a href="#money-tx" data-dirgo="out"><span>Money out</span><b class="neg">${ugx(pl.out)}</b></a>
       </div>
-      ${(() => { const cashRows = (DATA.cash || []).filter((c) => !biz || c.tag === biz); const capIn = (DATA.capital || []).filter((c) => c.kind !== "asset" && (!biz || c.tag === biz)).reduce((x, c) => x + (c.amountUgx || 0), 0); const bal = cashRows.reduce((x, c) => x + (c.direction === "in" ? 1 : -1) * (c.amountUgx || 0), 0) + capIn; return `<div class="mx-cash"><span>Cash in the business<small>Money in + capital you put in − money out · all time${biz ? "" : " · money held by the team is not counted"}</small></span><b class="${bal < 0 ? "neg" : ""}">${signed(bal)}</b></div>`; })()}
       <details class="mx-how"><summary>How it adds up</summary>
         <div class="pl-line"><span>Money in</span><b>${ugx(pl.inn)}</b></div>
         <button type="button" class="pl-line js-mclass" data-c="job"><span>− Job costs <small>fuel, material, cane, trip pay…</small></span><b class="neg">${ugx(pl.job)}</b></button>
@@ -2721,6 +2756,7 @@ function viewMoneyHome(tag) {
         ${pl.inv ? `<button type="button" class="pl-line js-mclass" data-c="invest"><span>Investments <small>not in profit · added to capital</small></span><b class="gold-t">${ugx(pl.inv)}</b></button>` : ""}
       </details>
     </div>
+    ${DATA.me.role === "admin" ? cashStory(biz) : ""}
     <div class="mx-add"><button type="button" class="btn btn-primary" id="moneyIn">＋ Money in</button><button type="button" class="btn btn-primary mx-exp js-newexpense">＋ Expense</button></div>
     <div class="mx-tiles">
       <a class="card mx-t" href="#money-adv"><span>With the team</span><b class="gold-t">${ugx(s2(o.holding))}</b><small>Floats</small></a>
@@ -2914,7 +2950,7 @@ function openExpense(opts) {
       <input type="hidden" name="payee" value="1" />`,
     submit: "Save expense", onSubmit: async (fd) => {
       const own = fd.paidWith === "own"; delete fd.paidWith;
-      await act("add_cash", { ...fd, direction: "out", category: fd.activity, payee: "1" });
+      await act("add_cash", { ...fd, direction: "out", category: fd.activity, payee: "1", ownMoney: own ? "1" : "" });
       // paid from outside: the same amount comes in as capital, so the company's money is untouched
       if (own) await act("save_capital", { amountUgx: fd.amountUgx, tag: fd.tag, kind: "cash", method: fd.method === "cash" ? "cash" : fd.method === "bank" ? "bank" : "mobile_money", date: fd.date, note: "Paid " + (fd.payeeName || "") + " from my own money · " + catLabel(fd.tag, fd.activity) });
       toast(own ? "Expense saved · added as your capital" : "Expense saved");
