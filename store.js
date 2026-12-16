@@ -499,7 +499,7 @@ function scopedDb(db, user) {
 
 function roleAllowedAction(role, action) {
   const map = {
-    admin: ["settle_pay", "review_inspection", "repair_issue", "unshop_issue", "tidy_parts", "set_client_fuel", "make_per_trip", "edit_repair", "save_capital", "delete_capital", "delete_cash", "add_income", "set_invest", "add_trip", "undo_trip", "remove_trip", "approve_trip", "end_trips", "update_farm_work", "delete_farm_work", "update_pay", "delete_pay", "update_cane_sale", "remove_driver", "save_taxinfo", "save_client_tax", "set_efris", "save_load_costs", "quote_booking", "decline_booking", "note_booking", "booking_payment", "trash_booking", "restore_booking", "purge_booking", "seen_doc", "save_pricing", "save_payinfo", "trust_device", "untrust_device", "save_doc", "delete_doc", "review_fleet_task", "approve_device", "reject_device", "remove_device", "unlock_login", "finalize_request", "close_advance", "move_advance", "decline_advance", "save_login", "pay_worker", "save_pay_profile", "pay_stub", "create_job", "update_job", "add_contractor", "save_truck", "save_driver", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job", "restore_job", "purge_job", "log_fuel", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money", "decide_request", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense", "add_cash", "record_receipt", "send_float", "create_fleet_task", "update_fleet_task", "log_service", "report_issue", "reply_issue"],
+    admin: ["delete_float_use", "delete_float", "settle_pay", "review_inspection", "repair_issue", "unshop_issue", "tidy_parts", "set_client_fuel", "make_per_trip", "edit_repair", "save_capital", "delete_capital", "delete_cash", "add_income", "set_invest", "add_trip", "undo_trip", "remove_trip", "approve_trip", "end_trips", "update_farm_work", "delete_farm_work", "update_pay", "delete_pay", "update_cane_sale", "remove_driver", "save_taxinfo", "save_client_tax", "set_efris", "save_load_costs", "quote_booking", "decline_booking", "note_booking", "booking_payment", "trash_booking", "restore_booking", "purge_booking", "seen_doc", "save_pricing", "save_payinfo", "trust_device", "untrust_device", "save_doc", "delete_doc", "review_fleet_task", "approve_device", "reject_device", "remove_device", "unlock_login", "finalize_request", "close_advance", "move_advance", "decline_advance", "save_login", "pay_worker", "save_pay_profile", "pay_stub", "create_job", "update_job", "add_contractor", "save_truck", "save_driver", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job", "restore_job", "purge_job", "log_fuel", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money", "decide_request", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense", "add_cash", "record_receipt", "send_float", "create_fleet_task", "update_fleet_task", "log_service", "report_issue", "reply_issue"],
     driver: ["add_trip", "undo_trip", "remove_trip", "end_trips", "log_spend", "read_note", "save_doc", "delete_doc", "request_advance", "submit_inspect", "request_pay", "update_job", "log_fuel", "ack_fleet_task", "complete_fleet_task", "report_issue", "ack_float", "log_float_use", "log_trip_result", "create_job", "add_contractor", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job"],
     cane_manager: ["log_spend", "update_cane_sale", "save_doc", "delete_doc", "request_advance", "ack_float", "log_float_use", "log_direct_spend", "request_pay", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money"],
     passion_manager: ["update_farm_work", "delete_farm_work", "log_spend", "save_doc", "delete_doc", "request_advance", "ack_float", "log_float_use", "log_direct_spend", "request_pay", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense"],
@@ -2638,6 +2638,41 @@ function applyAction(db, user, body) {
     fl.receivedAt = todayStr();
   }
 
+  // delete one spending line on a float: its money goes back on the float; a diesel line takes its fuel log with it
+  if (action === "delete_float_use") {
+    const fl = (db.disbursements || []).find((x) => x.id === body.floatId);
+    if (!fl) throw new Error("Float not found");
+    const u = (fl.usages || []).find((x) => x.id === body.useId);
+    if (!u) return;
+    if ((Number(u.assignedUgx) || 0) > 0) throw new Error("Part of this spending is on a farm work record. Delete that farm work first.");
+    fl.usages = fl.usages.filter((x) => x.id !== u.id);
+    if (u.category === "diesel" && u.litres) {
+      const i = (db.fuelLogs || []).findIndex((l) => l.floatId === fl.id && l.date === u.date && Number(l.amountUgx) === Number(u.amountUgx) && Number(l.litres) === Number(u.litres));
+      if (i >= 0) db.fuelLogs.splice(i, 1);
+    }
+    if (fl.status === "spent" || fl.status === "received") {
+      const used = fl.usages.reduce((t, x) => t + (x.amountUgx || 0), 0);
+      fl.status = used >= fl.amountUgx ? "spent" : "received";
+    }
+    return;
+  }
+  // delete a whole float sent by mistake: only before anything was spent, returned or moved, so nothing is left half-removed
+  if (action === "delete_float") {
+    const fl = (db.disbursements || []).find((x) => x.id === body.id);
+    if (!fl) return;
+    if ((fl.usages || []).length) throw new Error("This float has spending on it. Delete those spending lines first.");
+    if (fl.status === "closed" || (Number(fl.returnedUgx) || 0) > 0 || (Number(fl.movedUgx) || 0) > 0) throw new Error("Money on this float was already returned or moved, so it can't be deleted.");
+    db.disbursements = db.disbursements.filter((x) => x.id !== fl.id);
+    db.cash = (db.cash || []).filter((c) => c.refId !== fl.id);
+    const req = fl.requestId ? (db.moneyRequests || []).find((r) => r.id === fl.requestId) : null;
+    if (req) {
+      req.sentUgx = Math.max(0, (Number(req.sentUgx) || 0) - (Number(fl.amountUgx) || 0));
+      req.floatIds = (req.floatIds || []).filter((id) => id !== fl.id);
+      req.floatId = req.floatIds[req.floatIds.length - 1] || "";
+      req.status = req.sentUgx > 0 ? "partial" : "open";
+    }
+    return;
+  }
   if (action === "log_float_use") {
     const fl = (db.disbursements || []).find((x) => x.id === body.id);
     if (!fl || !ownsFloat(fl, user)) throw new Error("Float not found");
