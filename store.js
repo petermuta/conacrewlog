@@ -499,7 +499,7 @@ function scopedDb(db, user) {
 
 function roleAllowedAction(role, action) {
   const map = {
-    admin: ["review_inspection", "repair_issue", "unshop_issue", "tidy_parts", "set_client_fuel", "make_per_trip", "edit_repair", "save_capital", "delete_capital", "delete_cash", "add_income", "set_invest", "add_trip", "undo_trip", "remove_trip", "approve_trip", "end_trips", "update_farm_work", "delete_farm_work", "update_pay", "delete_pay", "update_cane_sale", "remove_driver", "save_taxinfo", "save_client_tax", "set_efris", "save_load_costs", "quote_booking", "decline_booking", "note_booking", "booking_payment", "trash_booking", "restore_booking", "purge_booking", "seen_doc", "save_pricing", "save_payinfo", "trust_device", "untrust_device", "save_doc", "delete_doc", "review_fleet_task", "approve_device", "reject_device", "remove_device", "unlock_login", "finalize_request", "close_advance", "move_advance", "decline_advance", "save_login", "pay_worker", "save_pay_profile", "pay_stub", "create_job", "update_job", "add_contractor", "save_truck", "save_driver", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job", "restore_job", "purge_job", "log_fuel", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money", "decide_request", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense", "add_cash", "record_receipt", "send_float", "create_fleet_task", "update_fleet_task", "log_service", "report_issue", "reply_issue"],
+    admin: ["settle_pay", "review_inspection", "repair_issue", "unshop_issue", "tidy_parts", "set_client_fuel", "make_per_trip", "edit_repair", "save_capital", "delete_capital", "delete_cash", "add_income", "set_invest", "add_trip", "undo_trip", "remove_trip", "approve_trip", "end_trips", "update_farm_work", "delete_farm_work", "update_pay", "delete_pay", "update_cane_sale", "remove_driver", "save_taxinfo", "save_client_tax", "set_efris", "save_load_costs", "quote_booking", "decline_booking", "note_booking", "booking_payment", "trash_booking", "restore_booking", "purge_booking", "seen_doc", "save_pricing", "save_payinfo", "trust_device", "untrust_device", "save_doc", "delete_doc", "review_fleet_task", "approve_device", "reject_device", "remove_device", "unlock_login", "finalize_request", "close_advance", "move_advance", "decline_advance", "save_login", "pay_worker", "save_pay_profile", "pay_stub", "create_job", "update_job", "add_contractor", "save_truck", "save_driver", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job", "restore_job", "purge_job", "log_fuel", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money", "decide_request", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense", "add_cash", "record_receipt", "send_float", "create_fleet_task", "update_fleet_task", "log_service", "report_issue", "reply_issue"],
     driver: ["add_trip", "undo_trip", "remove_trip", "end_trips", "log_spend", "read_note", "save_doc", "delete_doc", "request_advance", "submit_inspect", "request_pay", "update_job", "log_fuel", "ack_fleet_task", "complete_fleet_task", "report_issue", "ack_float", "log_float_use", "log_trip_result", "create_job", "add_contractor", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job"],
     cane_manager: ["log_spend", "update_cane_sale", "save_doc", "delete_doc", "request_advance", "ack_float", "log_float_use", "log_direct_spend", "request_pay", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money"],
     passion_manager: ["update_farm_work", "delete_farm_work", "log_spend", "save_doc", "delete_doc", "request_advance", "ack_float", "log_float_use", "log_direct_spend", "request_pay", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense"],
@@ -2378,6 +2378,18 @@ function applyAction(db, user, body) {
     if (body.who === "driver" && body.payPlan) rec.payType = body.payPlan === "month" ? "month" : "trip";
   }
 
+  // a salary month already paid outside the app: mark it settled without adding money out
+  if (action === "settle_pay") {
+    if (!db.payStubs) db.payStubs = [];
+    const person = (db.drivers || []).find((d) => d.id === body.personId);
+    if (!person) throw new Error("Driver not found");
+    if (!/^\d{4}-\d{2}$/.test(body.refId || "")) throw new Error("Choose the month");
+    if (db.payStubs.some((x) => x.personId === person.id && x.refId === body.refId && x.kind === "month" && x.status === "paid")) throw new Error("This month is already settled");
+    db.payStubs.unshift({ id: uid("ps"), role: "driver", personId: person.id, personName: person.name, kind: "month", refId: body.refId,
+      refLabel: "Monthly salary · " + new Date(body.refId + "-15").toLocaleString("en-UG", { month: "long", year: "numeric" }),
+      amountUgx: 0, status: "paid", paidAt: dayOf(body), year: new Date().getFullYear(), paidVia: "outside", note: "Paid outside the app" });
+    return;
+  }
   if (action === "pay_worker") {
     if (!db.payStubs) db.payStubs = [];
     const kind = body.kind; // trip | month | cane_trip | sale

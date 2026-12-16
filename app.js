@@ -2742,7 +2742,6 @@ function cashCard(n) {
     ${line("Paid out", "−" + ugx(paid), "neg")}
     ${fromOwn ? line("from your own money" + (who ? " · " + esc(who) : ""), ugx(fromOwn), "", 1) + line("from business money", ugx(paid - fromOwn), "", 1) : ""}
     ${Math.abs(team) >= 1 ? line(team > 0 ? "With the team (floats not yet spent)" : "Returned or moved", (team > 0 ? "−" : "+") + ugx(Math.abs(team)), "", 0) : ""}
-    <p class="muted cs-note">Profit above counts every cost, whoever paid it. Cash shows what is left: money you paid from your own pocket doesn't reduce it.</p>
   </div>`;
 }
 function viewMoneyHome(tag) {
@@ -2769,24 +2768,32 @@ function viewMoneyHome(tag) {
       <select class="field js-flow mh-period" data-k="flowPeriod" aria-label="Period">${[["week", "This week"], ["month", "This month"], ["lastmonth", "Last month"], ["quarter", "This quarter"], ["year", "This year"], ["all", "All time"]].map(([k, l]) => `<option value="${k}" ${period === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="mo-chips">${bizBtn.map(([k, l]) => `<button type="button" class="mo-chip ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
     ${moneyNeedsYou()}
-    ${cash ? `<details class="card mo-card mo-cash"><summary><span class="mo-q">How much do I have?</span>
-        <span class="mo-row"><span>Cash you have</span><b class="${cash.bal < 0 ? "neg" : ""}">${signed(cash.bal)}</b></span>
-        <span class="mo-sub">${cash.team > 0 ? ugx(cash.team) + " more is with the team · " : ""}Tap to see where it came from</span></summary>
+    ${cash ? `<details class="card mo-card mo-cash"><summary>
+        <span class="mo-row"><span>Cash you have</span><b class="${cash.bal < 0 ? "neg" : ""}">${signed(cash.bal)}</b><i class="mo-chev" aria-hidden="true">›</i></span>
+        ${cash.team > 0 ? `<span class="mo-sub">+ ${ugx(cash.team)} with the team</span>` : ""}</summary>
         ${cashCard(cash).replace(/^<div class="card cs-card">\s*<span class="mx-lbl">[^<]*<\/span>\s*<div class="cs-top">[\s\S]*?<\/div>/, '<div class="cs-in">')}
       </details>` : ""}
-    <a class="card mo-card mo-month" href="#money-tx"><span class="mo-q">How did ${esc(plabel.toLowerCase())} go?</span>
+    <a class="card mo-card mo-month" href="#money-tx"><span class="mo-q">${esc(plabel)}<i class="mo-chev" aria-hidden="true">›</i></span>
       <span class="mo-three"><span><small>Came in</small><b class="pos">${ugx(pl.inn).replace("UGX ", "")}</b></span><span><small>Went out</small><b class="neg">${ugx(pl.out).replace("UGX ", "")}</b></span><span><small>${pl.profit < 0 ? "Lost" : "Made"}</small><b class="${pl.profit < 0 ? "neg" : ""}">${ugx(Math.abs(pl.profit)).replace("UGX ", "")}</b></span></span>
-      <span class="mo-sub">${pl.inv ? `Went out includes ${ugx(pl.inv)} invested, which isn't counted against what you made · ` : ""}Tap to see every entry</span></a>
-    <div class="card mo-card"><span class="mo-q">Who owes whom?</span>
+      </a>
+    <div class="mo-add"><button type="button" class="btn btn-primary" id="moneyIn">＋ Money in</button><button type="button" class="btn btn-primary mo-out js-newexpense">− Money out</button></div>
+    <div class="mo-tiles">
+      <a class="mo-tile" href="#money-adv"><span>Floats</span><b>${ugx(o.holding.reduce((x, h) => x + h.amt, 0)).replace("UGX ", "")}</b><small>with the team</small>${advUnconfirmed() + ["trucking", "sugarcane", "passion"].reduce((n, t) => n + openRequests(t).length, 0) ? `<i class="attn-n">${advUnconfirmed() + ["trucking", "sugarcane", "passion"].reduce((n, t) => n + openRequests(t).length, 0)}</i>` : ""}</a>
+      <a class="mo-tile" href="#money-pay"><span>Salaries &amp; pay</span><b>${ugx(o.payWait.reduce((x, p) => x + p.amt, 0)).replace("UGX ", "")}</b><small>due now</small>${payWaiting() ? `<i class="attn-n">${payWaiting()}</i>` : ""}</a>
+      <a class="mo-tile" href="#money-owed"><span>Owed</span><b>${ugx(o.owedUs.reduce((x, p) => x + p.amt, 0)).replace("UGX ", "")}</b><small>to collect</small></a>
+      <a class="mo-tile" href="#money-profit"><span>Profit per truck</span><b>${(DATA.trucks || []).length}</b><small>trucks</small>${fuelAlerts().length ? `<i class="attn-n">${fuelAlerts().length}</i>` : ""}</a>
+      ${admin ? `<a class="mo-tile" href="#money-capital"><span>Your capital</span><b>${ugx(capitalOf(biz)).replace("UGX ", "")}</b><small>put in</small></a>
+      <a class="mo-tile" href="#money-tax"><span>Tax</span><b>VAT</b><small>${taxWaiting() ? taxWaiting() + " to fix" : "up to date"}</small>${taxWaiting() ? `<i class="attn-n">${taxWaiting()}</i>` : ""}</a>` : ""}
+    </div>
+    <div class="card mo-card"><span class="mo-q">Who owes whom</span>
       ${rows.length ? rows.slice(0, 6).map((r) => `<div class="mo-owe"><span><b>${esc(r.who)}</b>${r.what ? `<small>${esc(r.what)}</small>` : ""}</span>${r.act}</div>`).join("") : `<p class="muted" style="margin:8px 0 0">Nobody owes anything and nothing is due.</p>`}
       ${rows.length > 6 ? `<a class="mo-more" href="#money-owed">See all ${rows.length}</a>` : ""}
     </div>
-    <div class="mo-add"><button type="button" class="btn btn-primary" id="moneyIn">＋ Money in</button><button type="button" class="btn btn-primary mo-out js-newexpense">− Money out</button></div>
-    <div class="card mo-card"><span class="mo-q">What happened lately?</span>
+    <div class="card mo-card"><span class="mo-q">Recent</span>
       ${recent.length ? recent.map((c) => `<a class="mo-recent" href="#money-tx"><span><b>${esc(name(c))}</b><small>${esc(fmtDay(c.date))} · ${esc(BIZ_LABEL[c.tag] || "General")}${cash && cash.ownIds.has(c.id) ? " · your own money" : ""}</small></span><b class="${cash && cash.ownIds.has(c.id) ? "" : c.direction === "in" ? "pos" : "neg"}">${c.direction === "in" ? "+" : "−"}${ugx(c.amountUgx).replace("UGX ", "")}</b></a>`).join("") : `<p class="muted" style="margin:8px 0 0">Nothing recorded yet.</p>`}
       <a class="mo-more" href="#money-tx">See all</a>
     </div>
-    <p class="mo-links">More: <a href="#money-adv">Floats</a> · <a href="#money-pay">Salaries &amp; pay</a> · <a href="#money-profit">Profit per truck</a> · <a href="#money-owed">Owed</a>${admin ? ` · <a href="#money-capital">Your capital</a> · <a href="#money-tax">Tax</a>` : ""}</p>`;
+`;
 }
 // 2,100,000 → 2.1M, 600,000 → 600k (buttons only; lists keep full figures)
 function shortUgx(n) { n = Math.round(Number(n) || 0); if (n >= 1e6) return (Math.round(n / 1e5) / 10).toString().replace(/\.0$/, "") + "M"; if (n >= 1e3) return Math.round(n / 1e3) + "k"; return String(n); }
@@ -2931,10 +2938,9 @@ function nsDate(day) {
 function openMoneyIn(opts) {
   const o = opts || {}, biz = sessionStorage.getItem("flowBiz") || "";
   const tag = o.tag || (["trucking", "sugarcane", "passion", "overhead"].includes(biz) ? biz : "trucking");
-  openSheet({ title: "Money in", sub: "Money that isn't a load, cane or fruit sale",
+  openSheet({ title: "Money in",
     body: `<label class="ns-amt"><span>Amount</span><span class="ns-amt-row"><input class="field ns-big" name="amountUgx" inputmode="numeric" required placeholder="0" autocomplete="off" /><em>UGX</em></span></label>
       <p class="ns-h">Business</p>${chipSet("tag", [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]], tag)}
-      <p class="muted ns-hint">General: for the whole company, not one business</p>
       <label class="lbl ns-f">What is it for<input class="field" name="note" required placeholder="e.g. Truck hired for a day, scrap sold" /></label>
       <label class="lbl ns-f">From whom <span class="muted">(optional)</span><input class="field" name="from" /></label>
       <p class="ns-h">How it came in</p>${chipSet("method", [["cash", "Cash"], ["mobile_money", "Mobile money"], ["bank", "Bank"]], "cash")}
@@ -2948,17 +2954,16 @@ function openExpense(opts) {
   let tag = o.tag || (["trucking", "sugarcane", "passion", "overhead"].includes(biz) ? biz : "trucking");
   const cats = (t) => chipSet("activity", FUND_FOR[t], FUND_FOR[t][0][0]);
   const links = (t) => t === "overhead" ? `<p class="muted" style="margin:0">Not linked to a truck, load or block</p>` : `${t === "trucking" ? `<label class="lbl">Truck<select class="field" name="truckId"><option value="">— No truck —</option>${(DATA.trucks || []).map((x) => `<option value="${esc(x.id)}">${esc(x.plate)}</option>`).join("")}</select></label>` : ""}${linkSelect(t)}`;
-  openSheet({ title: "Money out", sub: "An expense or any payment",
+  openSheet({ title: "Money out",
     body: `<label class="ns-amt"><span>Amount</span><span class="ns-amt-row"><input class="field ns-big" name="amountUgx" inputmode="numeric" required placeholder="0" autocomplete="off" /><em>UGX</em></span></label>
       <p class="ns-h">Business</p>${chipSet("tag", [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]], tag)}
-      <p class="muted ns-hint">General: for the whole company, not one business</p>
       <p class="ns-h">What for</p><div class="js-cats">${cats(tag)}</div>
       <label class="lbl ns-f">Paid to<input class="field" name="payeeName" required placeholder="Person or shop" /></label>
       <p class="ns-h">How it was paid</p>${chipSet("method", [["cash", "Cash"], ["mtn_momo", "MTN MoMo"], ["airtel_money", "Airtel Money"], ["bank", "Bank"]], "cash")}
       <div class="grid g2 ns-f js-mm" style="display:none"><label class="lbl">Mobile money number<input class="field" name="payeePhone" inputmode="tel" placeholder="07XX XXX XXX" /></label><label class="lbl">Transaction ID <span class="muted">(optional)</span><input class="field js-mref" name="reference" /></label></div>
       <div class="grid g2 ns-f js-bank" style="display:none"><label class="lbl">Bank<input class="field" name="bankName" placeholder="e.g. Stanbic" /></label><label class="lbl">Account number<input class="field" name="bankAccount" inputmode="numeric" /></label></div>
       <p class="ns-h">Paid with</p>${chipSet("paidWith", [["company", "Company money"], ["own", "My own money"]], "company")}
-      <p class="muted ns-hint js-ownhint" hidden>Also recorded as capital you put in, so the company's own money is not reduced</p>
+      <p class="muted ns-hint js-ownhint" hidden>Counts as capital you put in</p>
       ${nsDate(o.day)}
       <details class="ns-more"><summary>More details <span class="muted">(optional)</span></summary>
         <div class="grid g2 js-links" style="margin-top:8px">${links(tag)}</div>
@@ -3762,7 +3767,7 @@ function owedTo(kind, person, stubs, src) {
     if (plan !== "trip") {
       [thisMonth(-1), thisMonth(0)].filter((ym) => ym >= PAY_START).forEach((ym) => {
         if (paidRef(ym, "month")) return;
-        const due = payDayOf(person, ym), item = { kind: "month", refId: ym, title: "Salary · " + monthName(ym), sub: due ? "Pay day " + fmtDay(due) : ym === thisMonth(0) ? "This month" : "Last month", date: "", amount: Number(person.monthRateUgx) || 0, dueOn: due };
+        const due = payDayOf(person, ym), item = { kind: "month", refId: ym, title: "Salary for " + monthName(ym), sub: due ? (due <= todayYmd() ? "Was due " : "Due ") + fmtDay(due) : ym === thisMonth(0) ? "This month" : "Last month", date: "", amount: Number(person.monthRateUgx) || 0, dueOn: due };
         if (due && due > todayYmd()) upcoming.push({ ...item, early: true }); else waiting.push(item);
       });
     }
@@ -5017,7 +5022,7 @@ function paidLine(s) {
     const how = (METHOD_LABEL[s.method] || "Paid") + (s.reference ? " · Ref " + esc(s.reference) : "");
     return loadFold(j, `<b class="amt">${ugx(s.amountUgx || 0)}</b>`, [["My pay", ugx(s.amountUgx || 0) + " · paid " + fmtDay(s.paidAt) + " · " + how]]);
   }
-  const how = (METHOD_LABEL[s.method] || "Paid") + (s.payeePhone || s.phone ? " · " + esc(s.payeePhone || s.phone) : s.bankAccount ? " · " + esc(s.bankName || "") + " " + esc(s.bankAccount) : "");
+  const how = s.paidVia === "outside" ? "Paid outside the app" : (METHOD_LABEL[s.method] || "Paid") + (s.payeePhone || s.phone ? " · " + esc(s.payeePhone || s.phone) : s.bankAccount ? " · " + esc(s.bankName || "") + " " + esc(s.bankAccount) : "");
   return `<div class="pay-line paid">
     <div><b>${esc(s.loadId ? "Load " + s.loadId : (s.refLabel || "Pay").replace(/^Trip allowance · /, ""))}</b>
       ${(() => { const k = s.kind === "trip" ? "Trip allowance" : s.kind === "cane_trip" ? "Pay for delivered trip" : s.kind === "sale" ? "Pay for sale" : s.kind === "month" ? "" : s.kind === "extra" ? "Paid without a trip" : (s.refLabel || ""); const line = [k, s.drop].filter(Boolean).join(" · "); return line ? `<div class="muted">${esc(line)}</div>` : ""; })()}
@@ -5084,6 +5089,7 @@ function workerCard(kind, person, src) {
         <div class="due-right"><b class="amt">${w.amount ? ugx(w.amount) : "Set amount"}</b><span class="btn ${w.early ? "btn-ghost" : "btn-primary"} btn-sm">${w.early ? "Pay early" : "Pay"}</span></div>
       </summary>
       ${payForm(kind, person, w)}
+      ${w.kind === "month" && DATA.me.role === "admin" ? `<button type="button" class="btn btn-ghost btn-sm js-settle" data-person="${esc(person.id)}" data-ref="${esc(w.refId)}" data-title="${esc(w.title)}" style="margin-top:10px">Already paid outside the app</button>` : ""}
     </details>`).join("") : `<p class="muted" style="margin-top:6px">All paid up.</p>`}
     ${o.paid.length ? `<p class="eyebrow" style="margin-top:14px">Recently paid</p>${o.paid.slice(0, 5).map(paidLine).join("")}` : ""}
   </section>`;
@@ -5290,6 +5296,10 @@ function viewPL(mode) {
 }
 
 function bind() {
+  document.querySelectorAll(".js-settle").forEach((b) => { b.onclick = async () => {
+    if (!(await askYes(`Mark ${b.dataset.title} as already paid? Nothing is added to money out.`, "Mark as paid"))) return;
+    try { await act("settle_pay", { personId: b.dataset.person, refId: b.dataset.ref }); toast("Marked as paid"); } catch (e) {}
+  }; });
   document.querySelectorAll("[data-todotab]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("todoTab", b.dataset.todotab); route(); }; });
   const bb = document.getElementById("backBtn"); if (bb) bb.onclick = goBack;
   bindWizard();
