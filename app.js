@@ -2760,8 +2760,6 @@ function viewMoneyHome(tag) {
   o.payWait.forEach((x) => rows.push({ who: x.who, what: "Pay due", amt: x.amt, dir: "out", act: `<a class="ow-btn out" href="#money-pay">${x.amt ? "Pay " + shortUgx(x.amt) : "Pay"}</a>` }));
   (DATA.drivers || []).forEach((d) => { if (biz && biz !== "trucking") return; (owedTo("driver", d, DATA.payStubs, DATA).upcoming || []).forEach((w) => rows.push({ who: d.name, what: "Salary · due " + fmtDay(w.dueOn), amt: w.amount, dir: "soon", act: `<a class="ow-btn soon" href="#money-pay">${shortUgx(w.amount)} soon</a>` })); });
   o.weOwe.forEach((x) => rows.push({ who: x.who || x.what, what: x.who ? x.what : "", amt: x.amt, dir: "out", act: `<a class="ow-btn out" href="${/^Request/.test(x.what) ? "#money-adv" : "#money-owed"}">${x.amt ? "Pay " + shortUgx(x.amt) : "Pay"}</a>` }));
-  const recent = flowRows(biz, "", "all", "").filter(countsInTotals).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 6);
-  const name = (c) => c.note || c.payeeName || catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Money out");
   const bizBtn = [["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]];
   return `
     <div class="row keep" style="align-items:center"><h1 class="no-sub" style="margin:0">Money</h1>
@@ -2792,10 +2790,8 @@ function viewMoneyHome(tag) {
       ${rows.length ? rows.slice(0, 6).map((r) => `<div class="mo-owe"><span><b>${esc(r.who)}</b>${r.what ? `<small>${esc(r.what)}</small>` : ""}</span>${r.act}</div>`).join("") : `<p class="muted" style="margin:8px 0 0">Nobody owes anything and nothing is due.</p>`}
       ${rows.length > 6 ? `<a class="mo-more" href="#money-owed">See all ${rows.length}</a>` : ""}
     </div>
-    <div class="card mo-card"><span class="mo-q">Recent</span>
-      ${recent.length ? recent.map((c) => `<a class="mo-recent" href="#money-tx"><span><b>${esc(name(c))}</b><small>${esc(fmtDay(c.date))} · ${esc(BIZ_LABEL[c.tag] || "General")}${cash && cash.ownIds.has(c.id) ? " · your own money" : ""}</small></span><b class="${cash && cash.ownIds.has(c.id) ? "" : c.direction === "in" ? "pos" : "neg"}">${c.direction === "in" ? "+" : "−"}${ugx(c.amountUgx).replace("UGX ", "")}</b></a>`).join("") : `<p class="muted" style="margin:8px 0 0">Nothing recorded yet.</p>`}
-      <a class="mo-more" href="#money-tx">See all</a>
-    </div>
+    <a class="card mo-card mo-entries" href="#money-tx"><span><b>Entries</b><small>${(() => { const n = flowRows(biz, "", period, "").filter(countsInTotals).length; return n + " entr" + (n === 1 ? "y" : "ies") + " · " + esc(plabel.toLowerCase()); })()}</small></span><i class="mo-chev" aria-hidden="true">›</i></a>
+    ${admin ? `<button type="button" class="btn btn-ghost wide mo-pdf" id="moneyReport">⬇ Money report (PDF)</button>` : ""}
 `;
 }
 // 2,100,000 → 2.1M, 600,000 → 600k (buttons only; lists keep full figures)
@@ -3118,6 +3114,12 @@ function bindFlow() {
   document.querySelectorAll("[data-flowbiz]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("flowBiz", b.dataset.flowbiz); if (!["#money", "#money-tx"].includes(location.hash)) location.hash = "#money"; else route(); }; });
   document.querySelectorAll("[data-flowtype]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("flowType", b.dataset.flowtype); route(); }; });
   const more = document.getElementById("flowMore"); if (more) more.onclick = () => { sessionStorage.setItem("flowShow", String(Number(sessionStorage.getItem("flowShow") || 150) + 300)); route(); };
+  const rpt = document.getElementById("moneyReport");
+  if (rpt) rpt.onclick = async () => {
+    const label0 = rpt.textContent; rpt.disabled = true; rpt.textContent = "Making the report…";
+    try { await moneyReportPdf(); } catch (e) { notice("Couldn't make the report. Check the connection and try again."); }
+    rpt.disabled = false; rpt.textContent = label0;
+  };
   const pdf = document.getElementById("flowPdf");
   if (pdf) pdf.onclick = async () => {
     const label0 = pdf.textContent; pdf.disabled = true; pdf.textContent = "Making PDF…";
@@ -3127,6 +3129,123 @@ function bindFlow() {
 }
 function loadScript(src) {
   return new Promise((ok, bad) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+}
+// The whole Money section as one PDF, in the same order and words as the Money page
+async function moneyReportPdf() {
+  await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+  await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+  const period = sessionStorage.getItem("flowPeriod") || "month";
+  const biz = sessionStorage.getItem("flowBiz") || "";
+  const [from, to, plabel] = periodRange(period);
+  const n = (v) => Math.round(Number(v) || 0).toLocaleString("en-UG");
+  const sn = (v) => (v < 0 ? "-" : "") + n(Math.abs(v));
+  const day = (d) => { try { return new Date(String(d).slice(0, 10) + "T12:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); } catch (e) { return d; } };
+  const range = from === "0000-00-00" ? "All time" : day(from) + " to " + day(to === "9999-99-99" ? todayYmd() : to);
+  const bizName = biz ? BIZ_LABEL[biz] || biz : "All businesses";
+  const pl = plOf(flowRows(biz, "", period, ""));
+  const cash = cashNumbers(biz);
+  const o = moneyOutThere(biz);
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  const NAVY = [16, 36, 63], GREEN = [31, 138, 76], RED = [179, 38, 30], GOLD = [160, 120, 0], MUTE = [74, 93, 117];
+  let logo = null;
+  try { logo = await new Promise((ok) => { const img = new Image(); img.onload = () => { const c = document.createElement("canvas"); c.width = 120; c.height = 120; c.getContext("2d").drawImage(img, 0, 0, 120, 120); ok(c.toDataURL("image/png")); }; img.onerror = () => ok(null); img.src = "./logo-mark.png"; }); } catch (e) {}
+  doc.setFillColor(...NAVY); doc.rect(0, 0, W, 70, "F");
+  if (logo) doc.addImage(logo, "PNG", 36, 15, 40, 40);
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.text("Conacrew Logistics", logo ? 86 : 36, 36);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.text("Money report", logo ? 86 : 36, 54);
+  doc.setFontSize(10); doc.text(range, W - 36, 36, { align: "right" }); doc.text(bizName, W - 36, 54, { align: "right" });
+  const base = {
+    styles: { font: "helvetica", fontSize: 8.5, cellPadding: 4, textColor: NAVY, lineColor: [211, 221, 231], lineWidth: 0.4 },
+    footStyles: { fillColor: [234, 241, 247], textColor: NAVY, fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [247, 250, 252] },
+    margin: { left: 36, right: 36, bottom: 40, top: 40 },
+    didDrawPage: () => { doc.setFontSize(8); doc.setTextColor(120, 135, 155); doc.text("Made " + new Date().toLocaleString("en-GB") + " by " + (DATA.me.name || "") + "  |  " + bizName + "  |  " + range, 36, H - 18); doc.text("Page " + doc.internal.getNumberOfPages(), W - 36, H - 18, { align: "right" }); },
+    didParseCell: (d) => { if (typeof d.cell.text === "object") d.cell.text = d.cell.text.map((x) => String(x).replace(/·/g, "-").replace(/›/g, ">").replace(/−/g, "-")); },
+  };
+  let y = 92;
+  // a section: title, one plain-words line saying what it means, then its table
+  const section = (title, note, head, body, foot, color, cols) => {
+    if (y > H - 140) { doc.addPage(); y = 50; }
+    doc.setTextColor(...NAVY); doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text(title, 36, y);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...MUTE); doc.text(note, 36, y + 14, { maxWidth: W - 72 });
+    doc.autoTable({ ...base, startY: y + 24, head: [head], body: body.length ? body : [[{ content: "Nothing here", colSpan: head.length, styles: { halign: "center", textColor: [120, 135, 155] } }]], foot: foot ? [foot] : undefined,
+      headStyles: { fillColor: color || NAVY, textColor: 255, fontStyle: "bold" }, columnStyles: cols || {},
+      didParseCell: (d) => { base.didParseCell(d); if (cols && cols._right) cols._right.forEach((i) => { if (d.column.index === i) d.cell.styles.halign = "right"; }); } });
+    y = doc.lastAutoTable.finalY + 30;
+  };
+  const R = (...i) => { const c = {}; i.forEach((k) => { c[k] = { halign: "right" }; }); c._right = i; return c; };
+  // 1. Summary boxes
+  const heldNow = (DATA.disbursements || []).filter((f) => f.status !== "closed" && f.status !== "declined" && (!biz || f.tag === biz)).reduce((t, f) => t + advLeft(f).left, 0);
+  const boxes = [["Cash you have", cash.bal, NAVY], ["With the team (floats)", heldNow, GOLD], ["Came in · " + plabel, pl.inn, GREEN], ["Went out · " + plabel, pl.out, RED], [(pl.profit < 0 ? "Lost" : "Made") + " · " + plabel, pl.profit, pl.profit < 0 ? RED : GREEN]];
+  const bw = (W - 72 - 4 * 10) / 5;
+  boxes.forEach(([t, v, col], i) => {
+    const x = 36 + i * (bw + 10);
+    doc.setDrawColor(211, 221, 231); doc.roundedRect(x, y - 10, bw, 50, 6, 6, "S");
+    doc.setTextColor(...MUTE); doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.text(t.replace(/·/g, "-"), x + 10, y + 6);
+    doc.setTextColor(...col); doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("UGX " + sn(v), x + 10, y + 28); doc.setFont("helvetica", "normal");
+  });
+  y += 70;
+  // 2. By business
+  const tags = biz ? [biz] : ["trucking", "sugarcane", "passion", "overhead"];
+  const byBiz = tags.map((t) => { const p = plOf(flowRows(t, "", period, "")); return [BIZ_LABEL[t] || t, n(p.inn), n(p.out), sn(p.profit)]; });
+  section("How each business did · " + plabel, "Came in = money earned or received. Went out = every cost and payment. Made = came in minus costs (investments are not counted as costs).",
+    ["Business", "Came in (UGX)", "Went out (UGX)", "Made (UGX)"], byBiz, biz ? null : ["Total", n(pl.inn), n(pl.out), sn(pl.profit)], NAVY, R(1, 2, 3));
+  // 3. Where the cash is
+  section("Where the cash is · all time", "Cash you have = earned + your own money put in - paid out - money still with the team. Money you paid from your own pocket doesn't reduce the business's cash.",
+    ["", "UGX"], [["Earned (money in)", n(cash.earned)], ["+ Your own money put in (capital)", n(cash.own)], ["- Paid out", n(cash.paid)], ["      of which from your own money" + (cash.who ? " (" + cash.who + ")" : ""), n(cash.fromOwn)], ["      of which from business money", n(cash.paid - cash.fromOwn)], ["- Still with the team (floats)", n(Math.max(0, cash.team))]],
+    ["Cash you have", sn(cash.bal)], NAVY, R(1));
+  // 4. Who owes whom
+  const owe = [];
+  o.owedUs.forEach((x) => owe.push(["To collect", x.who || "", x.what || "", n(x.amt)]));
+  o.payWait.forEach((x) => owe.push(["To pay", x.who || "", "Pay due", x.amt ? n(x.amt) : "amount not set"]));
+  o.weOwe.forEach((x) => owe.push(["To pay", x.who || "", x.what || "", n(x.amt)]));
+  (DATA.drivers || []).forEach((d) => { if (biz && biz !== "trucking") return; (owedTo("driver", d, DATA.payStubs, DATA).upcoming || []).forEach((w) => owe.push(["Coming up", d.name, w.title + " - due " + day(w.dueOn), n(w.amount)])); });
+  const sumOwe = (k) => owe.filter((r) => r[0] === k).reduce((t, r) => t + (Number(String(r[3]).replace(/,/g, "")) || 0), 0);
+  section("Who owes whom · today", "To collect = money clients, the mill or buyers still owe you. To pay = what you still owe: salaries due, cane sellers, team requests.",
+    ["", "Who", "What for", "UGX"], owe, ["", "", "To collect " + n(sumOwe("To collect")) + "   |   To pay " + n(sumOwe("To pay")), ""], [90, 60, 140], R(3));
+  // 5. What trucks made
+  if (!biz || biz === "trucking") {
+    const rep = fleetReport(from, to);
+    const rows = Object.values(rep).filter((r) => r.t || r.income || r.costTotal);
+    section("What trucks made · " + plabel, "Money in from each truck's work, minus its costs (fuel, repairs, pay, other). Lines not tied to a truck are shown as 'Not linked'.",
+      ["Truck", "Driver", "Loads", "Money in (UGX)", "Costs (UGX)", "Made (UGX)"],
+      rows.map((r) => { const d = r.t && (DATA.drivers || []).find((x) => x.id === r.t.assignedDriverId); return [r.t ? r.t.plate : "Not linked", d ? d.name : "", String(r.loads || 0), n(r.income), n(r.costTotal), sn(r.profit)]; }),
+      ["Total", "", String(rows.reduce((t, r) => t + (r.loads || 0), 0)), n(rows.reduce((t, r) => t + r.income, 0)), n(rows.reduce((t, r) => t + r.costTotal, 0)), sn(rows.reduce((t, r) => t + r.profit, 0))], NAVY, R(2, 3, 4, 5));
+  }
+  // 6. Floats
+  const advs = (DATA.disbursements || []).filter((f) => f.status !== "declined" && (!biz || f.tag === biz) && ((f.date >= from && f.date <= to) || advLeft(f).left > 0)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  let fs = 0, fsp = 0, fb = 0, fh = 0;
+  const fbody = advs.map((f) => { const L = advLeft(f), r = recipientOf(f); if (!f.movedFrom) fs += Number(f.amountUgx) || 0; fsp += L.used; fb += L.back; fh += L.left; return [day(f.date), BIZ_LABEL[f.tag] || "", r ? r.name : "", catLabel(f.tag, f.activity) || f.note || "", f.movedFrom ? "-" : n(f.amountUgx), L.used ? n(L.used) : "-", L.back ? n(L.back) : "-", L.left ? n(L.left) : "-"]; });
+  section("Floats · money given to the team", "Sent = given to a team member. Spent = what they recorded spending (already inside Went out). Still held = not yet spent or returned.",
+    ["Date sent", "Business", "Given to", "For", "Sent", "Spent", "Returned", "Still held"], fbody, ["", "", "", "Total", n(fs), n(fsp), n(fb), n(fh)], GOLD, R(4, 5, 6, 7));
+  // 7. Salaries and pay
+  const stubs = (DATA.payStubs || []).filter((x) => x.status === "paid" && String(x.paidAt || "") >= from && String(x.paidAt || "") <= to).filter((x) => !biz || ({ driver: "trucking", cane_manager: "sugarcane", passion_manager: "passion" }[x.role] === biz));
+  section("Salaries & pay · " + plabel, "Everything paid to drivers and managers in this period. 'Paid outside the app' means it was settled without money going out here.",
+    ["Date", "Who", "For", "How", "UGX"], stubs.map((x) => [day(x.paidAt), x.personName || "", x.refLabel || "", x.paidVia === "outside" ? "Paid outside the app" : METHOD_LABEL[x.method] || "", n(x.amountUgx)]),
+    ["", "", "", "Total", n(stubs.reduce((t, x) => t + (Number(x.amountUgx) || 0), 0))], NAVY, R(4));
+  // 8. Your capital
+  const caps = (DATA.capital || []).filter((c) => !biz || c.tag === biz || (biz === "overhead" && !["trucking", "sugarcane", "passion"].includes(c.tag))).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  section("Your capital · all time", "Money (or things like trucks) you put into the business from outside. It is not income, so it is not in Came in.",
+    ["Date", "Business", "What", "Note", "UGX"], caps.map((c) => [day(c.date), BIZ_LABEL[c.tag] || "", c.kind === "asset" ? "Asset" : "Money", c.note || "", n(c.amountUgx)]),
+    ["", "", "", "Total", n(caps.reduce((t, c) => t + (c.amountUgx || 0), 0))], NAVY, R(4));
+  // 9. All entries
+  const rows = flowRows(biz, "", period, "").slice().reverse();
+  const main = rows.filter(countsInTotals);
+  const who = (c) => [c.payeeName, c.payeePhone || ((c.bankName || "") + " " + (c.bankAccount || "")).trim()].filter(Boolean).join("\n");
+  const tin = main.filter((c) => c.direction === "in").reduce((t, c) => t + (Number(c.amountUgx) || 0), 0), tout = main.filter((c) => c.direction === "out").reduce((t, c) => t + (Number(c.amountUgx) || 0), 0);
+  if (y > H - 140) { doc.addPage(); y = 50; }
+  doc.setTextColor(...NAVY); doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("All entries · " + plabel, 36, y);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...MUTE); doc.text("Every money in and money out in this period. These lines make the Came in and Went out totals above.", 36, y + 14);
+  doc.autoTable({ ...base, startY: y + 24,
+    head: [["Date", "Business", "Type", "Category", "Paid to / from", "Method", "Reference", "Linked to", "In (UGX)", "Out (UGX)"]],
+    body: main.length ? main.map((c) => [day(c.date), BIZ_LABEL[c.tag] || c.tag || "", String(c._type || "").replace(/^./, (x) => x.toUpperCase()) + (c.fromAdvance ? "\nfrom " + c.fromAdvance + "'s float" : ""), catLabel(c.tag, c.category) || c.note || "", who(c), METHOD_LABEL[c.method] || c.method || "", c.reference || "", cashRef(c) || "", c.direction === "in" ? n(c.amountUgx) : "", c.direction === "out" ? n(c.amountUgx) : ""]) : [[{ content: "Nothing in this period", colSpan: 10, styles: { halign: "center", textColor: [120, 135, 155] } }]],
+    foot: [["", "", "", "", "", "", "", "Total", n(tin), n(tout)]],
+    headStyles: { fillColor: NAVY, textColor: 255, fontStyle: "bold" },
+    columnStyles: { 0: { cellWidth: 62 }, 8: { halign: "right", cellWidth: 70 }, 9: { halign: "right", cellWidth: 70 } },
+    didParseCell: (d) => { if (d.column.index >= 8) d.cell.styles.halign = "right"; base.didParseCell(d); } });
+  doc.save(`conacrew-money-report-${(biz || "all")}-${from === "0000-00-00" ? "all" : from}-to-${to === "9999-99-99" ? todayYmd() : to}.pdf`);
 }
 // Money › Flow as a PDF report: the same rows the page shows (business, type, period, search)
 async function moneyPdf() {
