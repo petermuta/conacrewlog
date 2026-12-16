@@ -2776,14 +2776,17 @@ function viewMoneyHome(tag) {
     <a class="card mo-card mo-month" href="#money-tx"><span class="mo-q">${esc(plabel)}<i class="mo-chev" aria-hidden="true">›</i></span>
       <span class="mo-three"><span><small>Came in</small><b class="pos">${ugx(pl.inn).replace("UGX ", "")}</b></span><span><small>Went out</small><b class="neg">${ugx(pl.out).replace("UGX ", "")}</b></span><span><small>${pl.profit < 0 ? "Lost" : "Made"}</small><b class="${pl.profit < 0 ? "neg" : ""}">${ugx(Math.abs(pl.profit)).replace("UGX ", "")}</b></span></span>
       </a>
-    <div class="mo-add"><button type="button" class="btn btn-primary" id="moneyIn">＋ Money in</button><button type="button" class="btn btn-primary mo-out js-newexpense">− Money out</button></div>
-    <div class="mo-tiles">
-      <a class="mo-tile" href="#money-adv"><span>Floats</span><b>${ugx(o.holding.reduce((x, h) => x + h.amt, 0)).replace("UGX ", "")}</b><small>with the team</small>${advUnconfirmed() + ["trucking", "sugarcane", "passion"].reduce((n, t) => n + openRequests(t).length, 0) ? `<i class="attn-n">${advUnconfirmed() + ["trucking", "sugarcane", "passion"].reduce((n, t) => n + openRequests(t).length, 0)}</i>` : ""}</a>
-      <a class="mo-tile" href="#money-pay"><span>Salaries &amp; pay</span><b>${ugx(o.payWait.reduce((x, p) => x + p.amt, 0)).replace("UGX ", "")}</b><small>due now</small>${payWaiting() ? `<i class="attn-n">${payWaiting()}</i>` : ""}</a>
-      <a class="mo-tile" href="#money-owed"><span>Owed</span><b>${ugx(o.owedUs.reduce((x, p) => x + p.amt, 0)).replace("UGX ", "")}</b><small>to collect</small></a>
-      <a class="mo-tile" href="#money-profit"><span>Profit per truck</span><b>${(DATA.trucks || []).length}</b><small>trucks</small>${fuelAlerts().length ? `<i class="attn-n">${fuelAlerts().length}</i>` : ""}</a>
-      ${admin ? `<a class="mo-tile" href="#money-capital"><span>Your capital</span><b>${ugx(capitalOf(biz)).replace("UGX ", "")}</b><small>put in</small></a>
-      <a class="mo-tile" href="#money-tax"><span>Tax</span><b>VAT</b><small>${taxWaiting() ? taxWaiting() + " to fix" : "up to date"}</small>${taxWaiting() ? `<i class="attn-n">${taxWaiting()}</i>` : ""}</a>` : ""}
+    <div class="mo-split">
+      <div class="mo-col in"><button type="button" class="btn btn-primary" id="moneyIn">＋ Money in</button>
+        <a class="mo-tile" href="#money-owed"><span>Owed</span><b>${ugx(o.owedUs.reduce((x, p) => x + p.amt, 0)).replace("UGX ", "")}</b><small>to collect</small></a>
+        <a class="mo-tile" href="#money-profit"><span>What trucks made</span><b>${(() => { const t = plOf(flowRows("trucking", "", period, "")).profit; return (t < 0 ? "−" : "") + ugx(Math.abs(t)).replace("UGX ", ""); })()}</b><small>${esc(plabel.toLowerCase())}</small>${fuelAlerts().length ? `<i class="attn-n">${fuelAlerts().length}</i>` : ""}</a>
+        ${admin ? `<a class="mo-tile" href="#money-capital"><span>Your capital</span><b>${ugx(capitalOf(biz)).replace("UGX ", "")}</b><small>put in</small></a>` : ""}
+      </div>
+      <div class="mo-col out"><button type="button" class="btn btn-primary mo-out js-newexpense">− Money out</button>
+        <a class="mo-tile" href="#money-adv"><span>Floats</span><b>${ugx(o.holding.reduce((x, h) => x + h.amt, 0)).replace("UGX ", "")}</b><small>with the team</small>${advUnconfirmed() + ["trucking", "sugarcane", "passion"].reduce((n, t) => n + openRequests(t).length, 0) ? `<i class="attn-n">${advUnconfirmed() + ["trucking", "sugarcane", "passion"].reduce((n, t) => n + openRequests(t).length, 0)}</i>` : ""}</a>
+        <a class="mo-tile" href="#money-pay"><span>Salaries &amp; pay</span><b>${ugx(o.payWait.reduce((x, p) => x + p.amt, 0)).replace("UGX ", "")}</b><small>due now</small>${payWaiting() ? `<i class="attn-n">${payWaiting()}</i>` : ""}</a>
+        ${admin ? `<a class="mo-tile" href="#money-tax"><span>Tax</span><b>VAT</b><small>${taxWaiting() ? taxWaiting() + " to fix" : "up to date"}</small>${taxWaiting() ? `<i class="attn-n">${taxWaiting()}</i>` : ""}</a>` : ""}
+      </div>
     </div>
     <div class="card mo-card"><span class="mo-q">Who owes whom</span>
       ${rows.length ? rows.slice(0, 6).map((r) => `<div class="mo-owe"><span><b>${esc(r.who)}</b>${r.what ? `<small>${esc(r.what)}</small>` : ""}</span>${r.act}</div>`).join("") : `<p class="muted" style="margin:8px 0 0">Nobody owes anything and nothing is due.</p>`}
@@ -2887,6 +2890,27 @@ function bindMoney2() {
   document.querySelectorAll("[data-dirgo]").forEach((a) => { a.onclick = () => { ["mClass", "mGroup", "mWho", "mNew"].forEach((k) => sessionStorage.removeItem(k)); sessionStorage.setItem("mDir", a.dataset.dirgo); }; });
   document.querySelectorAll("[data-newonly]").forEach((a) => { a.onclick = () => { ["mDir", "mClass", "mGroup", "mWho"].forEach((k) => sessionStorage.removeItem(k)); sessionStorage.setItem("mNew", "1"); sessionStorage.removeItem("entriesBase"); }; });
   document.querySelectorAll(".js-invest").forEach((x) => { x.onchange = () => act("set_invest", { id: x.dataset.id, on: x.checked ? "1" : "" }).catch(() => {}); });
+  // floats: delete a spending line, or a float sent by mistake; then save to the office and say what happened
+  const afterDelete = async (gone) => {
+    toast("Deleted · saving to the office…");
+    try { await Conacrew.syncNow(); } catch (e) {}
+    if (!gone()) { try { DATA = Conacrew.bootstrap(); } catch (e) {} route(); notice("The office copy sent this back, so it isn't deleted yet. Please tell Claude."); }
+    else if (Conacrew.server !== "ok") notice("Deleted on this phone. It will be removed from the office copy when the phone is back online.");
+    else toast("Deleted");
+  };
+  document.querySelectorAll(".js-deluse").forEach((b) => { b.onclick = async () => {
+    const f = (DATA.disbursements || []).find((x) => x.id === b.dataset.float), u = f && (f.usages || []).find((x) => x.id === b.dataset.use); if (!u) return;
+    if (!(await askYes(`Delete this ${ugx(u.amountUgx)} ${catLabel(f.tag, u.category) || "spending"} on ${fmtDay(u.date)}? The money goes back on the float.`))) return;
+    try { await act("delete_float_use", { floatId: f.id, useId: u.id }); } catch (e) { return; }
+    afterDelete(() => !((Conacrew.db().disbursements || []).find((x) => x.id === f.id) || { usages: [] }).usages.some((x) => x.id === u.id));
+  }; });
+  document.querySelectorAll(".js-delfloat").forEach((b) => { b.onclick = async () => {
+    const f = (DATA.disbursements || []).find((x) => x.id === b.dataset.id); if (!f) return;
+    const who = recipientOf(f);
+    if (!(await askYes(`Delete this ${ugx(f.amountUgx)} float to ${who ? who.name : "the team"} on ${fmtDay(f.date)}? Its money-out entry is removed too.${f.requestId ? " Their request opens again." : ""}`))) return;
+    try { await act("delete_float", { id: f.id }); } catch (e) { return; }
+    afterDelete(() => !(Conacrew.db().disbursements || []).some((x) => x.id === f.id));
+  }; });
   document.querySelectorAll(".js-delcash").forEach((b) => { b.onclick = async () => {
     const c = (DATA.cash || []).find((x) => x.id === b.dataset.id); if (!c) return;
     const what = `${ugx(c.amountUgx)} ${c.direction === "in" ? "money in" : "expense"}${c.payeeName ? (c.direction === "in" ? " from " : " to ") + c.payeeName : ""} on ${fmtDay(c.date)}`;
@@ -3899,13 +3923,14 @@ function linkText(x) {
 function advanceStatus(f) {
   return { sent: ["gold", "Waiting for confirmation"], received: ["blue", "Being spent"], spent: ["green", "Fully spent"], closed: ["green", "Closed"] }[f.status] || ["gold", label(f.status)];
 }
-function useRow(u, tag) {
+function useRow(u, tag, f) {
   return `<div class="use-row">
     ${u.photo ? `<img class="receipt" src="${u.photo}" alt="Receipt" />` : `<div class="receipt none">No<br>receipt</div>`}
     <div style="flex:1;min-width:0"><b>${esc(catLabel(tag, u.category) || "Spend")}${u.litres ? " · " + u.litres + " L" : ""}</b>
       <div class="muted">${fmtDay(u.date)}${u.category === "unaccounted" ? "" : ` · Paid to ${u.payeeName ? `<b>${esc(u.payeeName)}</b>` : "—"} · ${METHOD_LABEL[u.method] || "Cash"}`}${u.payeePhone ? " " + esc(u.payeePhone) : ""}${u.bankAccount ? " " + esc(u.bankName || "") + " " + esc(u.bankAccount) : ""}${u.reference ? " · Ref " + esc(u.reference) : ""}</div>
       ${u.note ? `<div class="muted">${esc(u.note)}</div>` : ""}</div>
     <b class="amt">${ugx(u.amountUgx)}</b>
+    ${f && DATA.me.role === "admin" ? `<button type="button" class="use-del js-deluse" data-float="${esc(f.id)}" data-use="${esc(u.id)}" aria-label="Delete this spending">✕</button>` : ""}
   </div>`;
 }
 function advanceCard(f, admin) {
@@ -3928,7 +3953,8 @@ function advanceCard(f, admin) {
     </div>
     <div class="adv-bar"><span style="width:${pct}%"></span></div>
     <div class="adv-flow"><div><span>Given</span><b>${ugx(f.amountUgx)}</b></div><i>→</i><div><span>Spent</span><b class="neg">${ugx(used)}</b></div><i>→</i><div><span>${f.status === "closed" ? "Returned" : "Left"}</span><b class="gold-t">${ugx(f.status === "closed" ? back : left)}</b></div></div>
-    ${(f.usages || []).length ? `<div class="use-list">${f.usages.map((u) => useRow(u, tag)).join("")}</div>` : `<p class="muted" style="margin-top:8px">${f.status === "sent" ? (admin ? "Not confirmed yet" : "") : "No spending yet"}</p>`}
+    ${(f.usages || []).length ? `<div class="use-list">${f.usages.map((u) => useRow(u, tag, admin ? f : null)).join("")}</div>` : `<p class="muted" style="margin-top:8px">${f.status === "sent" ? (admin ? "Not confirmed yet" : "") : "No spending yet"}</p>`}
+    ${admin && DATA.me.role === "admin" && !(f.usages || []).length && f.status !== "closed" && !(Number(f.returnedUgx) || 0) && !(Number(f.movedUgx) || 0) ? `<button type="button" class="btn btn-sm ent-del js-delfloat" data-id="${esc(f.id)}">Delete this float</button>` : ""}
     ${admin && f.status !== "closed" && f.status !== "sent" ? `<details class="settings" style="margin-top:10px"><summary>Close this float</summary>
       <form data-form="close-advance" data-id="${esc(f.id)}" style="margin-top:10px">
         <div class="grid g2">

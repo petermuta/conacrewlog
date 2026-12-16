@@ -1613,3 +1613,12 @@ a.mx-t { display: block; padding: 14px; color: inherit; text-decoration: none; }
 .mo-q .mo-chev { float: right; font-size: 18px; line-height: 1; }
 .mo-row { align-items: center; } .mo-row > span { flex: 1; }
 .mo-tile span { padding-right: 18px; }
+/* Money: pages grouped under the way the money moves */
+.mo-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+.mo-col { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 16px; }
+.mo-col.in { background: rgba(95,224,143,.06); border: 1px solid rgba(95,224,143,.18); }
+.mo-col.out { background: rgba(255,138,122,.06); border: 1px solid rgba(255,138,122,.18); }
+.mo-col > .btn { min-height: 52px; font-size: 16px; }
+.mo-col .mo-tile { min-height: 0; padding: 10px; }
+.use-del { flex: none; width: 36px; height: 36px; margin-left: 6px; border-radius: 10px; border: 1px solid rgba(255,138,122,.4); background: transparent; color: #ff8a7a; font: inherit; cursor: pointer; }
+.mo-col .mo-out { background: linear-gradient(180deg, #ff7a6b, #e2533f); color: #fff; }
