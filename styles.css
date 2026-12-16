@@ -1603,3 +1603,13 @@ a.mx-t { display: block; padding: 14px; color: inherit; text-decoration: none; }
 .mo-more { display: inline-block; margin-top: 8px; font-weight: 600; color: #7cbcff; text-decoration: none; }
 .mo-links { margin: 16px 0 6px; text-align: center; font-size: 14px; color: rgba(244,247,251,.6); line-height: 2; }
 .mo-links a { color: rgba(244,247,251,.85); font-weight: 600; text-decoration: none; }
+/* Money: the pages you use often, as tiles */
+.mo-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+@media (min-width: 900px) { .mo-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.mo-tile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; min-height: 82px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid var(--line); color: inherit; text-decoration: none; }
+.mo-tile span { font-size: 13px; font-weight: 700; } .mo-tile b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mo-tile small { font-size: 11px; color: rgba(244,247,251,.55); }
+.mo-tile .attn-n { position: absolute; top: 8px; right: 8px; font-style: normal; }
+.mo-chev { font-style: normal; color: rgba(244,247,251,.45); font-size: 20px; margin-left: 6px; }
+.mo-q .mo-chev { float: right; font-size: 18px; line-height: 1; }
+.mo-row { align-items: center; } .mo-row > span { flex: 1; }
+.mo-tile span { padding-right: 18px; }
