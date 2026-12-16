@@ -485,7 +485,7 @@ function bizBar() {
     fleet: [["#trucks-jobs", "Loads", bookingsWaiting().length], ["#trucks", "Trucks", (DATA.inspections || []).filter(inspNeedsAction).length], ["#trucks-todo", "To do", work + iss], ["#trucks-docs", "Docs", docsWaiting("trucking")]],
     cane: [["#cane", "Board"], ["#cane-new", "New buy"], ["#cane-sell", "Sell"], ["#cane-docs", "Docs", docsWaiting("sugarcane")]],
     passion: [["#passion", "Blocks"], ["#field", "Work"], ["#passion-sell", "Sell"], ["#passion-docs", "Docs", docsWaiting("passion")]],
-    money: [["#money", "Overview", reqAll], ["#money-tx", "Entries"], ["#money-owed", "Owed", owedDue()], ["#money-adv", "Floats", reqAll + advUnconfirmed()], ["#money-pay", "Pay", pay]],
+    money: [],
     home: [["#home", "Calendar"], ["#today", "Today list"], ...(DATA.me.assistant ? [] : [["#team", "Team & logins", phones], ["#team-live", "Team live"]])],
   }[biz] || [];
   return `<nav class="admin-nav">
@@ -2625,7 +2625,7 @@ function moneyOutThere(biz) {
   // money held by people, owed to us, we owe
   const holding = (DATA.disbursements || []).filter((f) => f.status !== "closed" && advLeft(f).left > 0 && (!biz || f.tag === biz)).map((f) => { const p = recipientOf(f); return { who: p ? p.name : "—", tag: f.tag, amt: advLeft(f).left, date: f.date }; });
   const owedUs = [];
-  if (!biz || biz === "trucking") (DATA.jobs || []).filter((j) => (["delivered", "invoiced"].includes(j.status) || j.invoice) && !isPaid(j)).forEach((j) => { const c = (DATA.contractors || []).find((x) => x.id === j.contractorId); owedUs.push({ what: "Load " + (j.code || j.id), who: c ? c.name : "", amt: j.incomeUgx || j.rateUgx || 0, tag: "trucking", date: j.deliveredAt || j.invoicedAt || "" }); });
+  if (!biz || biz === "trucking") (DATA.jobs || []).filter((j) => (["delivered", "invoiced"].includes(j.status) || j.invoice) && !isPaid(j)).forEach((j) => { const c = (DATA.contractors || []).find((x) => x.id === j.contractorId); owedUs.push({ jobId: j.id, what: "Load " + (j.code || j.id), who: c ? c.name : "", amt: j.incomeUgx || j.rateUgx || 0, tag: "trucking", date: j.deliveredAt || j.invoicedAt || "" }); });
   if (!biz || biz === "passion") (DATA.fruitSales || []).filter((s) => (s.amountUgx || 0) > (s.paidUgx || 0)).forEach((s) => owedUs.push({ what: "Fruit " + s.kg + " kg", who: s.buyer, amt: (s.amountUgx || 0) - (s.paidUgx || 0), tag: "passion", date: s.date }));
   (DATA.receivables || []).filter((r) => r.status === "open" && (!biz || r.tag === biz)).forEach((r) => owedUs.push({ what: r.note || "Receivable", who: "", amt: r.amountUgx, tag: r.tag, date: r.date }));
   const weOwe = [];
@@ -2657,7 +2657,7 @@ function costClass(c) {
   if (c.tag === "trucking" && ["diesel", "fuel", "labour", "trip", "road", "toll", "food", "to_driver"].includes(k)) return "job";
   return "running";
 }
-const OUT_GROUPS = [["fuel", "⛽ Fuel", ["diesel", "fuel"]], ["repairs", "🔧 Repairs & parts", ["workshop", "parts", "tyres"]], ["pay", "👷 Pay", ["employee_pay"]], ["canebuy", "🌾 Cane bought", ["buy"]], ["canework", "🪓 Cutting & loading", ["cut", "load"]], ["transport", "🚚 Transport", ["transport"]], ["passion", "🌱 Farm work & inputs", ["harvest", "prune", "spray", "weed", "fertilize", "inputs"]], ["papers", "📄 Papers, fees & road", ["papers", "road", "toll"]], ["trip", "🍽 Trip & labour", ["trip", "food", "labour"]], ["company", "🏢 Company costs", ["accountant", "company_fees", "rent", "staff", "phone", "bank"]]];
+const OUT_GROUPS = [["fuel", "⛽ Fuel", ["diesel", "fuel"]], ["repairs", "🔧 Repairs & parts", ["workshop", "parts", "tyres"]], ["pay", "👷 Pay", ["employee_pay"]], ["canebuy", "🌾 Cane bought", ["buy"]], ["canework", "🪓 Cutting & loading", ["cut", "load"]], ["transport", "🚚 Transport", ["transport"]], ["passion", "🌱 Farm work & inputs", ["harvest", "prune", "spray", "weed", "fertilize", "inputs"]], ["papers", "📄 Papers, fees & road", ["papers", "road", "toll"]], ["trip", "🍽 Trip & labour", ["trip", "food", "labour"]], ["company", "🏢 General costs", ["accountant", "company_fees", "rent", "staff", "phone", "bank"]]];
 function outGroup(c) { const g = OUT_GROUPS.find((x) => x[2].includes(c.category)); return g ? g[0] : "other"; }
 function inGroup(c) { return c.category === "other_income" ? "other" : c.tag === "sugarcane" ? "cane" : c.tag === "passion" ? "fruit" : c.tag === "trucking" ? "loads" : "other"; }
 const IN_GROUPS = [["loads", "🚚 Loads paid"], ["cane", "🌾 Cane sales"], ["fruit", "🍈 Fruit sales"], ["other", "➕ Other money in"]];
@@ -2705,7 +2705,8 @@ function bars(list, tone, dir) {
 }
 function moneySeenBase() { try { return localStorage.getItem("moneySeen") || ""; } catch (e) { return ""; } }
 // Where the cash is (all time): earned + owner's own money − paid out (split by whose money paid) − money with the team
-function cashStory(biz) {
+function cashStory(biz) { return cashCard(cashNumbers(biz)); }
+function cashNumbers(biz) {
   const inBiz = (c) => !biz || c.tag === biz || (biz === "overhead" && !["trucking", "sugarcane", "passion"].includes(c.tag));
   const counted = flowRows(biz, "", "all", "").filter(countsInTotals);
   const earned = counted.filter((c) => c.direction === "in").reduce((x, c) => x + (c.amountUgx || 0), 0);
@@ -2728,6 +2729,10 @@ function cashStory(biz) {
   const bal = (DATA.cash || []).filter(inBiz).reduce((x, c) => x + (c.direction === "in" ? 1 : -1) * (c.amountUgx || 0), 0) + own;
   const team = earned + own - paid - bal; // floats sent and not yet spent or returned
   const who = [...new Set(ownPaid.map((c) => c.payeeName).filter(Boolean))].slice(0, 3).join(", ");
+  return { bal, team, earned, own, paid, fromOwn, who, ownIds: new Set(ownPaid.map((c) => c.id)) };
+}
+function cashCard(n) {
+  const { bal, team, earned, own, paid, fromOwn, who } = n;
   const line = (l, v, cls, sub) => `<div class="cs-line${sub ? " sub" : ""}"><span>${l}</span><b class="${cls || ""}">${v}</b></div>`;
   return `<div class="card cs-card">
     <span class="mx-lbl">Where the cash is · all time</span>
@@ -2741,61 +2746,50 @@ function cashStory(biz) {
   </div>`;
 }
 function viewMoneyHome(tag) {
-  // one clear answer first (profit), then two buttons, then a few tiles; details only on tap
+  // One page, four questions: how much do I have, how did this period go, who owes whom, what happened lately
   const period = sessionStorage.getItem("flowPeriod") || "month";
   if (tag) sessionStorage.setItem("flowBiz", tag);
   const biz = sessionStorage.getItem("flowBiz") || "";
   const [, , plabel] = periodRange(period);
-  const rows = flowRows(biz, "", period, "");
-  const t = rows.filter(countsInTotals);
-  const pl = plOf(rows), all = plOf(flowRows(biz, "", "all", "")), cap = capitalOf(biz);
-  const roi = cap ? Math.round(((all.profit) / cap) * 100) : null;
-  const grp = (dir, fn) => { const m = {}; t.filter((c) => c.direction === dir).forEach((c) => { const k = fn(c); (m[k] = m[k] || { k, amt: 0, n: 0 }); m[k].amt += c.amountUgx || 0; m[k].n++; }); return Object.values(m).map((x) => ({ ...x, name: groupName(dir, x.k) })).sort((a, b) => b.amt - a.amt); };
-  const base = moneySeenBase(), me = DATA.me.id;
-  const fresh = flowRows("", "", "all", "").filter((c) => c.at && c.byId && c.byId !== me && (!base || c.at > base));
-  const byWho = {}; fresh.forEach((c) => { byWho[c.by] = (byWho[c.by] || 0) + 1; });
-  const who = Object.keys(byWho);
-  const o = moneyOutThere(biz), s2 = (a) => a.reduce((x, y) => x + (y.amt || 0), 0);
-  const view = sessionStorage.getItem("mhView") === "in" ? "in" : "out";
-  const list = view === "in" ? grp("in", inGroup) : grp("out", outGroup);
-  const fa = fuelAlerts().length, tw = taxWaiting();
+  const pl = plOf(flowRows(biz, "", period, ""));
+  const admin = DATA.me.role === "admin";
+  const cash = admin ? cashNumbers(biz) : null;
+  const o = moneyOutThere(biz);
+  // who owes whom: to collect, then to pay (salaries due and coming soon, sellers, team requests)
+  const rows = [];
+  o.owedUs.forEach((x) => rows.push({ who: x.who || x.what, what: x.who ? x.what : "", amt: x.amt, dir: "in", act: x.jobId ? `<button type="button" class="ow-btn in js-paid" data-id="${esc(x.jobId)}">Collect ${shortUgx(x.amt)}</button>` : `<a class="ow-btn in" href="#money-owed">Collect ${shortUgx(x.amt)}</a>` }));
+  o.payWait.forEach((x) => rows.push({ who: x.who, what: "Pay due", amt: x.amt, dir: "out", act: `<a class="ow-btn out" href="#money-pay">${x.amt ? "Pay " + shortUgx(x.amt) : "Pay"}</a>` }));
+  (DATA.drivers || []).forEach((d) => { if (biz && biz !== "trucking") return; (owedTo("driver", d, DATA.payStubs, DATA).upcoming || []).forEach((w) => rows.push({ who: d.name, what: "Salary · due " + fmtDay(w.dueOn), amt: w.amount, dir: "soon", act: `<a class="ow-btn soon" href="#money-pay">${shortUgx(w.amount)} soon</a>` })); });
+  o.weOwe.forEach((x) => rows.push({ who: x.who || x.what, what: x.who ? x.what : "", amt: x.amt, dir: "out", act: `<a class="ow-btn out" href="${/^Request/.test(x.what) ? "#money-adv" : "#money-owed"}">${x.amt ? "Pay " + shortUgx(x.amt) : "Pay"}</a>` }));
+  const recent = flowRows(biz, "", "all", "").filter(countsInTotals).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 6);
+  const name = (c) => c.note || c.payeeName || catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Money out");
+  const bizBtn = [["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]];
   return `
     <div class="row keep" style="align-items:center"><h1 class="no-sub" style="margin:0">Money</h1>
       <select class="field js-flow mh-period" data-k="flowPeriod" aria-label="Period">${[["week", "This week"], ["month", "This month"], ["lastmonth", "Last month"], ["quarter", "This quarter"], ["year", "This year"], ["all", "All time"]].map(([k, l]) => `<option value="${k}" ${period === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    <div class="seg seg-sm" style="margin-top:10px">${[["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Company"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
-    ${fresh.length ? `<a class="mh-new" href="#money-tx" data-newonly="1"><div><b>${who.length === 1 ? esc(who[0]) + " added " + fresh.length + " entr" + (fresh.length === 1 ? "y" : "ies") : fresh.length + " new entries"}</b><small>Since you last looked</small></div><i>See ›</i></a>` : ""}
+    <div class="mo-chips">${bizBtn.map(([k, l]) => `<button type="button" class="mo-chip ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
     ${moneyNeedsYou()}
-    <div class="card mx-hero">
-      <span class="mx-lbl">${pl.profit < 0 ? "Loss" : "Profit"} · ${esc(plabel.toLowerCase())}</span>
-      <b class="mx-big ${pl.profit < 0 ? "neg" : "pos"}">${signed(pl.profit)}</b>
-      <div class="mx-io">
-        <a href="#money-tx" data-dirgo="in"><span>Money in</span><b class="pos">${ugx(pl.inn)}</b></a>
-        <a href="#money-tx" data-dirgo="out"><span>Money out</span><b class="neg">${ugx(pl.out)}</b></a>
-      </div>
-      <details class="mx-how"><summary>How it adds up</summary>
-        <div class="pl-line"><span>Money in</span><b>${ugx(pl.inn)}</b></div>
-        <button type="button" class="pl-line js-mclass" data-c="job"><span>− Job costs <small>fuel, material, cane, trip pay…</small></span><b class="neg">${ugx(pl.job)}</b></button>
-        <div class="pl-line pl-sub"><span>= Made on jobs</span><b class="${pl.made < 0 ? "neg" : "pos"}">${signed(pl.made)}</b></div>
-        <button type="button" class="pl-line js-mclass" data-c="running"><span>− Running costs <small>repairs, papers, monthly pay, office…</small></span><b class="neg">${ugx(pl.run)}</b></button>
-        <div class="pl-line pl-tot"><span>= ${pl.profit < 0 ? "Loss" : "Profit"}</span><b class="${pl.profit < 0 ? "neg" : "pos"}">${signed(pl.profit)}</b></div>
-        ${pl.inv ? `<button type="button" class="pl-line js-mclass" data-c="invest"><span>Investments <small>not in profit · added to capital</small></span><b class="gold-t">${ugx(pl.inv)}</b></button>` : ""}
-      </details>
+    ${cash ? `<details class="card mo-card mo-cash"><summary><span class="mo-q">How much do I have?</span>
+        <span class="mo-row"><span>Cash you have</span><b class="${cash.bal < 0 ? "neg" : ""}">${signed(cash.bal)}</b></span>
+        <span class="mo-sub">${cash.team > 0 ? ugx(cash.team) + " more is with the team · " : ""}Tap to see where it came from</span></summary>
+        ${cashCard(cash).replace(/^<div class="card cs-card">\s*<span class="mx-lbl">[^<]*<\/span>\s*<div class="cs-top">[\s\S]*?<\/div>/, '<div class="cs-in">')}
+      </details>` : ""}
+    <a class="card mo-card mo-month" href="#money-tx"><span class="mo-q">How did ${esc(plabel.toLowerCase())} go?</span>
+      <span class="mo-three"><span><small>Came in</small><b class="pos">${ugx(pl.inn).replace("UGX ", "")}</b></span><span><small>Went out</small><b class="neg">${ugx(pl.out).replace("UGX ", "")}</b></span><span><small>${pl.profit < 0 ? "Lost" : "Made"}</small><b class="${pl.profit < 0 ? "neg" : ""}">${ugx(Math.abs(pl.profit)).replace("UGX ", "")}</b></span></span>
+      <span class="mo-sub">${pl.inv ? `Went out includes ${ugx(pl.inv)} invested, which isn't counted against what you made · ` : ""}Tap to see every entry</span></a>
+    <div class="card mo-card"><span class="mo-q">Who owes whom?</span>
+      ${rows.length ? rows.slice(0, 6).map((r) => `<div class="mo-owe"><span><b>${esc(r.who)}</b>${r.what ? `<small>${esc(r.what)}</small>` : ""}</span>${r.act}</div>`).join("") : `<p class="muted" style="margin:8px 0 0">Nobody owes anything and nothing is due.</p>`}
+      ${rows.length > 6 ? `<a class="mo-more" href="#money-owed">See all ${rows.length}</a>` : ""}
     </div>
-    ${DATA.me.role === "admin" ? cashStory(biz) : ""}
-    <div class="mx-add"><button type="button" class="btn btn-primary" id="moneyIn">＋ Money in</button><button type="button" class="btn btn-primary mx-exp js-newexpense">＋ Expense</button></div>
-    <div class="mx-tiles">
-      <a class="card mx-t" href="#money-adv"><span>With the team</span><b class="gold-t">${ugx(s2(o.holding))}</b><small>Floats</small></a>
-      <a class="card mx-t" href="#money-owed"><span>Clients owe us</span><b class="pos">${ugx(s2(o.owedUs))}</b><small>To collect</small></a>
-      <a class="card mx-t" href="#money-pay"><span>We owe</span><b class="neg">${ugx(s2(o.weOwe) + s2(o.payWait))}</b><small>Pay, sellers, requests</small></a>
-      <a class="card mx-t" href="#money-capital"><span>Return on capital</span><b class="${roi == null ? "" : roi < 0 ? "neg" : "pos"}">${roi == null ? "Add capital" : (roi < 0 ? "−" + Math.abs(roi) : roi) + "%"}</b><small>${ugx(cap + all.inv)} put in</small></a>
+    <div class="mo-add"><button type="button" class="btn btn-primary" id="moneyIn">＋ Money in</button><button type="button" class="btn btn-primary mo-out js-newexpense">− Money out</button></div>
+    <div class="card mo-card"><span class="mo-q">What happened lately?</span>
+      ${recent.length ? recent.map((c) => `<a class="mo-recent" href="#money-tx"><span><b>${esc(name(c))}</b><small>${esc(fmtDay(c.date))} · ${esc(BIZ_LABEL[c.tag] || "General")}${cash && cash.ownIds.has(c.id) ? " · your own money" : ""}</small></span><b class="${cash && cash.ownIds.has(c.id) ? "" : c.direction === "in" ? "pos" : "neg"}">${c.direction === "in" ? "+" : "−"}${ugx(c.amountUgx).replace("UGX ", "")}</b></a>`).join("") : `<p class="muted" style="margin:8px 0 0">Nothing recorded yet.</p>`}
+      <a class="mo-more" href="#money-tx">See all</a>
     </div>
-    <div class="card mx-where">
-      <div class="seg seg-sm"><button type="button" class="seg-btn ${view === "out" ? "on" : ""}" data-mhview="out">Where it went</button><button type="button" class="seg-btn ${view === "in" ? "on" : ""}" data-mhview="in">Where it came from</button></div>
-      <div style="margin-top:8px">${bars(list.slice(0, 6), view === "in" ? "var(--leaf,#3ddc84)" : "var(--clay,#ff6b6b)", view)}</div>
-      ${list.length > 6 ? `<a class="muted mx-more" href="#money-tx" data-dirgo="${view}">See all ${list.length} ›</a>` : ""}
-    </div>
-    <div class="mx-links"><a href="#money-tx">All entries ›</a><a href="#money-profit">Profit by truck &amp; load${fa ? ` <span class="attn-n">${fa}</span>` : ""} ›</a><a href="#money-tax">Tax${tw ? ` <span class="attn-n">${tw}</span>` : ""} ›</a></div>`;
+    <p class="mo-links">More: <a href="#money-adv">Floats</a> · <a href="#money-pay">Salaries &amp; pay</a> · <a href="#money-profit">Profit per truck</a> · <a href="#money-owed">Owed</a>${admin ? ` · <a href="#money-capital">Your capital</a> · <a href="#money-tax">Tax</a>` : ""}</p>`;
 }
+// 2,100,000 → 2.1M, 600,000 → 600k (buttons only; lists keep full figures)
+function shortUgx(n) { n = Math.round(Number(n) || 0); if (n >= 1e6) return (Math.round(n / 1e5) / 10).toString().replace(/\.0$/, "") + "M"; if (n >= 1e3) return Math.round(n / 1e3) + "k"; return String(n); }
 function viewEntries() {
   const period = sessionStorage.getItem("flowPeriod") || "month";
   const biz = sessionStorage.getItem("flowBiz") || "";
@@ -2821,14 +2815,14 @@ function viewEntries() {
     const links = [c.jobId && `<a href="#trucks-jobs">Open the load ›</a>`, (c.refId && (DATA.issues || []).some((i) => i.id === c.refId)) && `<a href="#trucks-issues">Open the repair ›</a>`, c.floatId && `<a href="#money-adv">Open the float ›</a>`].filter(Boolean).join(" · ");
     return `<details class="ent ${isNew(c) ? "fresh" : ""}">${isNew(c) ? `<span class="ent-new">NEW</span>` : ""}
       <summary><div class="ent-a"><b>${esc(entryTitle(c))}</b>${amt}</div>
-        <div class="ent-l">${f ? `<span class="etag ${tagTone}">${esc(f)}</span>` : `<span class="etag ${tagTone}">${esc(BIZ_LABEL[c.tag] || "Company")}</span>`}<span class="etag ${c.fromAdvance ? "t-float" : ""}">${esc(entrySource(c))}</span></div>
+        <div class="ent-l">${f ? `<span class="etag ${tagTone}">${esc(f)}</span>` : `<span class="etag ${tagTone}">${esc(BIZ_LABEL[c.tag] || "General")}</span>`}<span class="etag ${c.fromAdvance ? "t-float" : ""}">${esc(entrySource(c))}</span></div>
         <div class="ent-l">${c.payeeName && c.direction === "out" && c.category !== "employee_pay" ? "Paid to: " + esc(c.payeeName) + " · " : c.payeeName && c.direction === "in" && c.category === "other_income" ? "From: " + esc(c.payeeName) + " · " : ""}${c.by ? "By " + esc(c.by) : c.fromAdvance ? "On " + esc(c.fromAdvance) + "'s float" : ""}${time ? " · " + time : ""}</div>
       </summary>
       <div class="ent-d">
         <div class="kv2"><span>What</span><b>${esc(catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Spending"))}</b>
         ${countsInTotals(c) && c.direction === "out" ? `<span>Type</span><b>${COST_CLASS[cc][0]} <small class="muted">· ${COST_CLASS[cc][1]}</small></b>` : ""}
         ${!countsInTotals(c) ? `<span>Counts?</span><b>No · company money moving to or from the team</b>` : ""}
-        <span>Business</span><b>${esc(BIZ_LABEL[c.tag] || "Company")}</b>
+        <span>Business</span><b>${esc(BIZ_LABEL[c.tag] || "General")}</b>
         ${f ? `<span>For</span><b>${esc(f)}</b>` : ""}
         <span>${c.direction === "in" ? "Into" : "Paid from"}</span><b>${esc(entrySource(c).replace(/^Into: /, ""))}</b>
         ${c.payeeName ? `<span>${c.direction === "in" ? "From" : "Paid to"}</span><b>${esc(c.payeeName)}${c.payeePhone ? " · " + esc(c.payeePhone) : ""}</b>` : ""}
@@ -2849,7 +2843,7 @@ function viewEntries() {
     </div>
     ${active.length ? `<div class="chips">${active.map(([k, l]) => `<button type="button" class="chip-b on js-mclear" data-mk="${k}">${esc(l)} ✕</button>`).join("")}</div>` : ""}
     <details class="mx-filters" ${sessionStorage.getItem("mxF") === "1" ? "open" : ""}><summary>Filters${[whoF, dir, biz].filter(Boolean).length ? ` <span class="attn-n">${[whoF, dir, biz].filter(Boolean).length}</span>` : ""}</summary>
-    <p class="ns-h">Business</p><div class="seg seg-sm">${[["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Company"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
+    <p class="ns-h">Business</p><div class="seg seg-sm">${[["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
     <p class="ns-h">In or out</p><div class="chips">${chip("mDir", "", "All")}${chip("mDir", "in", "In")}${chip("mDir", "out", "Out")}${chip("mDir", "move", "Float moves")}</div>
     <p class="ns-h">Entered by</p><div class="chips">${chip("mWho", "", "Everyone")}${people.map((p) => chip("mWho", p, p)).join("")}</div>
     </details>
@@ -2859,7 +2853,7 @@ function viewEntries() {
 }
 function viewCapital() {
   const list = (DATA.capital || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const rows = [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Company"]].map(([k, n]) => { const all = plOf(flowRows(k, "", "all", "")); const cap = capitalOf(k) + all.inv; return { k, n, cap, profit: all.profit, roi: cap ? Math.round((all.profit / cap) * 100) : null }; }).filter((x) => x.cap || x.profit);
+  const rows = [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]].map(([k, n]) => { const all = plOf(flowRows(k, "", "all", "")); const cap = capitalOf(k) + all.inv; return { k, n, cap, profit: all.profit, roi: cap ? Math.round((all.profit / cap) * 100) : null }; }).filter((x) => x.cap || x.profit);
   const tot = rows.reduce((a, x) => ({ cap: a.cap + x.cap, profit: a.profit + x.profit }), { cap: 0, profit: 0 });
   const isAdmin = DATA.me.role === "admin";
   return `
@@ -2870,13 +2864,13 @@ function viewCapital() {
     ${isAdmin ? `<details class="card team-row add" style="margin-top:12px" ${list.length ? "" : "open"}><summary><div class="avatar">＋</div><div style="flex:1"><b>Add capital</b><div class="muted">Money sent in, or a truck / equipment brought in</div></div></summary>
       <form data-form="capital" style="margin-top:12px"><div class="grid g2">
         <label class="lbl">Amount (UGX)<input class="field" name="amountUgx" inputmode="numeric" required /></label>
-        <label class="lbl">Business<select class="field" name="tag"><option value="trucking">Fleet</option><option value="sugarcane">Cane</option><option value="passion">Passion</option><option value="overhead">Company (all businesses)</option></select></label>
+        <label class="lbl">Business<select class="field" name="tag"><option value="trucking">Fleet</option><option value="sugarcane">Cane</option><option value="passion">Passion</option><option value="overhead">General (whole company)</option></select></label>
         <label class="lbl">What<select class="field" name="kind"><option value="cash">Money sent in</option><option value="asset">Truck / equipment brought in</option></select></label>
         <label class="lbl">How<select class="field" name="method"><option value="bank">Bank transfer</option><option value="mobile_money">Mobile money</option><option value="cash">Cash</option><option value="other">Other</option></select></label>
         ${dateField("date", "Date")}
         <label class="lbl">Note<input class="field" name="note" placeholder="e.g. Sent from US for truck repairs" /></label>
       </div><button class="btn btn-primary wide" style="margin-top:10px">Save capital</button></form></details>` : ""}
-    <div class="list" style="margin-top:12px">${list.map((c) => `<div class="card item"><div class="row keep" style="align-items:center"><div><b>${ugx(c.amountUgx)} · ${esc(BIZ_LABEL[c.tag] || "Company")}</b><div class="muted">${c.kind === "asset" ? "Truck / equipment" : esc(METHOD_LABEL[c.method] || label(c.method || ""))} · ${fmtDay(c.date)}${c.by ? " · " + esc(c.by) : ""}</div>${c.note ? `<div class="muted">${esc(c.note)}</div>` : ""}</div>${isAdmin ? `<button type="button" class="btn btn-ghost btn-sm js-delcap" data-id="${esc(c.id)}">Delete</button>` : ""}</div></div>`).join("") || `<div class="card item muted">No capital recorded yet. Add what you've put in so far — past dates are fine.</div>`}
+    <div class="list" style="margin-top:12px">${list.map((c) => `<div class="card item"><div class="row keep" style="align-items:center"><div><b>${ugx(c.amountUgx)} · ${esc(BIZ_LABEL[c.tag] || "General")}</b><div class="muted">${c.kind === "asset" ? "Truck / equipment" : esc(METHOD_LABEL[c.method] || label(c.method || ""))} · ${fmtDay(c.date)}${c.by ? " · " + esc(c.by) : ""}</div>${c.note ? `<div class="muted">${esc(c.note)}</div>` : ""}</div>${isAdmin ? `<button type="button" class="btn btn-ghost btn-sm js-delcap" data-id="${esc(c.id)}">Delete</button>` : ""}</div></div>`).join("") || `<div class="card item muted">No capital recorded yet. Add what you've put in so far — past dates are fine.</div>`}
       ${rows.some((x) => x.cap) ? `<p class="muted" style="font-size:12px">Investments marked on spending (e.g. a big repair) are added to capital automatically.</p>` : ""}</div>`;
 }
 function bindMoney2() {
@@ -2939,8 +2933,8 @@ function openMoneyIn(opts) {
   const tag = o.tag || (["trucking", "sugarcane", "passion", "overhead"].includes(biz) ? biz : "trucking");
   openSheet({ title: "Money in", sub: "Money that isn't a load, cane or fruit sale",
     body: `<label class="ns-amt"><span>Amount</span><span class="ns-amt-row"><input class="field ns-big" name="amountUgx" inputmode="numeric" required placeholder="0" autocomplete="off" /><em>UGX</em></span></label>
-      <p class="ns-h">Business</p>${chipSet("tag", [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Company"]], tag)}
-      <p class="muted ns-hint">Company: for the whole company, not one business</p>
+      <p class="ns-h">Business</p>${chipSet("tag", [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]], tag)}
+      <p class="muted ns-hint">General: for the whole company, not one business</p>
       <label class="lbl ns-f">What is it for<input class="field" name="note" required placeholder="e.g. Truck hired for a day, scrap sold" /></label>
       <label class="lbl ns-f">From whom <span class="muted">(optional)</span><input class="field" name="from" /></label>
       <p class="ns-h">How it came in</p>${chipSet("method", [["cash", "Cash"], ["mobile_money", "Mobile money"], ["bank", "Bank"]], "cash")}
@@ -2954,10 +2948,10 @@ function openExpense(opts) {
   let tag = o.tag || (["trucking", "sugarcane", "passion", "overhead"].includes(biz) ? biz : "trucking");
   const cats = (t) => chipSet("activity", FUND_FOR[t], FUND_FOR[t][0][0]);
   const links = (t) => t === "overhead" ? `<p class="muted" style="margin:0">Not linked to a truck, load or block</p>` : `${t === "trucking" ? `<label class="lbl">Truck<select class="field" name="truckId"><option value="">— No truck —</option>${(DATA.trucks || []).map((x) => `<option value="${esc(x.id)}">${esc(x.plate)}</option>`).join("")}</select></label>` : ""}${linkSelect(t)}`;
-  openSheet({ title: "Expense", sub: "Money paid out",
+  openSheet({ title: "Money out", sub: "An expense or any payment",
     body: `<label class="ns-amt"><span>Amount</span><span class="ns-amt-row"><input class="field ns-big" name="amountUgx" inputmode="numeric" required placeholder="0" autocomplete="off" /><em>UGX</em></span></label>
-      <p class="ns-h">Business</p>${chipSet("tag", [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Company"]], tag)}
-      <p class="muted ns-hint">Company: for the whole company, not one business</p>
+      <p class="ns-h">Business</p>${chipSet("tag", [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]], tag)}
+      <p class="muted ns-hint">General: for the whole company, not one business</p>
       <p class="ns-h">What for</p><div class="js-cats">${cats(tag)}</div>
       <label class="lbl ns-f">Paid to<input class="field" name="payeeName" required placeholder="Person or shop" /></label>
       <p class="ns-h">How it was paid</p>${chipSet("method", [["cash", "Cash"], ["mtn_momo", "MTN MoMo"], ["airtel_money", "Airtel Money"], ["bank", "Bank"]], "cash")}
@@ -3019,7 +3013,7 @@ function viewMoney(tag, mode) {
   const inn = rows.filter((c) => countsInTotals(c) && c.direction === "in").reduce((s, c) => s + (c.amountUgx || 0), 0);
   const out = rows.filter((c) => countsInTotals(c) && c.direction === "out").reduce((s, c) => s + (c.amountUgx || 0), 0);
   const withTeam = (DATA.disbursements || []).filter((f) => f.status !== "closed" && (!biz || f.tag === biz)).reduce((s, f) => s + advLeft(f).left, 0);
-  const bizRows = [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Company"]].map(([k, n]) => {
+  const bizRows = [["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]].map(([k, n]) => {
     const r = flowRows(k, "", period, "").filter(countsInTotals);
     const i = r.filter((c) => c.direction === "in").reduce((s, c) => s + (c.amountUgx || 0), 0), o = r.filter((c) => c.direction === "out").reduce((s, c) => s + (c.amountUgx || 0), 0);
     return { k, n, i, o, net: i - o, count: r.length };
@@ -3055,7 +3049,7 @@ function viewMoney(tag, mode) {
       ${period === "custom" ? `<input class="field js-flow" type="date" data-k="flowFrom" value="${from}" /><input class="field js-flow" type="date" data-k="flowTo" value="${to}" />` : ""}
       <input class="field js-flow" data-k="flowQ" placeholder="Search" value="${esc(sessionStorage.getItem("flowQ") || "")}" />
     </div>
-    <div class="seg seg-sm" style="margin-top:8px">${[["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "Company"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
+    <div class="seg seg-sm" style="margin-top:8px">${[["", "All"], ["trucking", "Fleet"], ["sugarcane", "Cane"], ["passion", "Passion"], ["overhead", "General"]].map(([k, l]) => `<button type="button" class="seg-btn ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
     ${tx ? `<div class="seg seg-sm" style="margin-top:6px">${FLOW_TYPES.map(([k, l]) => `<button type="button" class="seg-btn ${type === k ? "on" : ""}" data-flowtype="${k}">${l}</button>`).join("")}</div>` : ""}
     <div class="grid g4 kpi4" style="margin-top:12px">
       <div class="card kpi in-kpi"><span class="eyebrow">Money in</span><b>${ugx(inn)}</b></div>
@@ -3079,7 +3073,7 @@ function viewMoney(tag, mode) {
     ${days.length ? days.map((d) => `<div class="day-head"><b>${fmtDay(d.d)}</b><span>${d.i ? `<span class="pos">+${ugx(d.i)}</span>` : ""}${d.i && d.o ? " · " : ""}${d.o ? `<span class="neg">−${ugx(d.o)}</span>` : ""}</span></div>
       <div class="card ledger">${d.rows.map((c) => { const ch = typeChip[c._type]; const who = c.payeeName || ""; const how = (METHOD_LABEL[c.method] || label(c.method || "")) + (c.payeePhone ? " " + c.payeePhone : c.bankAccount ? " · " + (c.bankName || "") + " " + c.bankAccount : "") + (c.reference ? " · Ref " + c.reference : ""); const link = cashRef(c); return `<details class="led-row"><summary>
         <span class="badge ${ch[0]}">${ch[1]}</span>
-        <span class="led-main"><b>${esc(c.direction === "in" ? (c.category === "advance_return" ? "Float returned" : c.note || "Income") : c.category === "moved" ? "Leftover moved" : c._type === "advance" ? "Float sent" : catLabel(c.tag, c.category) || "Spend")}${who && !(c.direction === "in" && String(c.note || "").includes(who)) ? " · " + esc(who) : ""}</b><span class="muted">${esc(BIZ_LABEL[c.tag] || c.tag || "Company")}${c.fromAdvance ? " · from " + esc(c.fromAdvance) + "'s float" : ""}${link ? " · " + esc(link) : ""}</span></span>
+        <span class="led-main"><b>${esc(c.direction === "in" ? (c.category === "advance_return" ? "Float returned" : c.note || "Income") : c.category === "moved" ? "Leftover moved" : c._type === "advance" ? "Float sent" : catLabel(c.tag, c.category) || "Spend")}${who && !(c.direction === "in" && String(c.note || "").includes(who)) ? " · " + esc(who) : ""}</b><span class="muted">${esc(BIZ_LABEL[c.tag] || c.tag || "General")}${c.fromAdvance ? " · from " + esc(c.fromAdvance) + "'s float" : ""}${link ? " · " + esc(link) : ""}</span></span>
         ${countsInTotals(c) ? `<b class="led-amt ${c.direction === "in" ? "pos" : "neg"}">${c.direction === "in" ? "+" : "−"}${ugx(c.amountUgx)}</b>` : `<b class="led-amt muted" title="Company money moving, not in the totals">⇄ ${ugx(c.amountUgx)}</b>`}
       </summary><div class="led-detail">
         ${c.note ? `<div><span class="muted">Note</span> ${esc(c.note)}</div>` : ""}
@@ -3669,7 +3663,7 @@ function openSellerPaid(id) {
   });
 }
 const METHOD_LABEL = { cash: "Cash", mtn_momo: "MTN MoMo", airtel_money: "Airtel Money", bank: "Bank transfer", mobile_money: "Mobile money", invoice: "Invoice" };
-const BIZ_LABEL = { trucking: "Fleet", sugarcane: "Cane", passion: "Passion", overhead: "Company" };
+const BIZ_LABEL = { trucking: "Fleet", sugarcane: "Cane", passion: "Passion", overhead: "General" };
 function methodText(r) {
   const m = METHOD_LABEL[r.method] || label(r.method || "") || "—";
   if (r.method === "bank") return m + (r.bankName || r.bankAccount ? `<div class="muted">${esc(r.bankName)} · ${esc(r.bankAccount)}</div>` : "");
