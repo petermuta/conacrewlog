@@ -109,7 +109,8 @@
     const at = Math.min(now, Math.max(now - 3 * 864e5, Date.parse(b.at) || now));
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.time || "")) || b.time === clock(at)) return at;
     let t = Date.parse(day(at) + "T" + b.time + ":00+03:00");
-    if (t > at + 60e3) { if (clock(at) < "06:00") t -= 864e5; else bad("That time is in the future. Check it."); }
+    // a few hours back over midnight is last night; anything else is a wrong clock (such as a phone on US time)
+    if (t > at + 60e3) { if (clock(at) < "06:00" && at - (t - 864e5) <= 6 * 3600e3) t -= 864e5; else bad("That time has not come yet. It is " + clock(at) + " in Uganda now. Use Uganda time."); }
     return t;
   }
   const kmsOf = (x) => [x.odometerKm, x.rollKm, x.pickKm, x.loadKm, x.deliverKm].filter((n) => n > 0);
@@ -429,7 +430,7 @@
   const dayName = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   function report(plate, name, d, s, link) {
     return ["*" + plate + (name ? " · " + name : "") + "*", dayName(d), "", "Trips: " + s.trips + (s.tonnes ? " (" + s.tonnes + " t)" : ""), "Distance: " + (s.km ? km(s.km) + (s.loadedKm ? ", " + km(s.loadedKm) + " loaded" : "") : "not filled in"), "Fuel: " + (s.usedL >= 1 ? "about " + litres(s.usedL) + " used" : "not known yet") + (s.leftL !== null && s.leftL !== undefined ? ", about " + litres(s.leftL) + " left" : ""), "Stopped: " + (s.stopMs ? span(s.stopMs) : "none"),
-      ...s.faults.map((x) => "Problem: " + x.part + " (" + x.status.toLowerCase() + ")"), "", ...s.events.map((e) => "• " + clock(e.t) + " " + e.title + (e.detail ? " (" + e.detail + ")" : "")), "", "Daily log: " + link].join("\n");
+      ...s.faults.map((x) => "Problem: " + x.part + " (" + x.status.toLowerCase() + ")"), "", ...s.events.map((e) => "• " + clock(e.t) + " " + e.title + (e.detail ? " (" + e.detail + ")" : "")), ...(link ? ["", "Daily log: " + link] : [])].join("\n");
   }
   globalThis.DayLog = { day, clock, span, km, num, dayName, REASONS, FUEL, FAULT_STATUS, TYRE_WHY, STEPS, POS, SPARE, norm, slot, tyreKm, showSerial, goodSerial, isTrip, AT, saveTyre, swapTyres, apply, addUpdate, events, count, stepInfo, dayOf, report, rates, fuelBook, litres, crow };
 })();
