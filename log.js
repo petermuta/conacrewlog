@@ -40,7 +40,7 @@
       stop: ["Truck stopped", () => pick("Why did you stop?", "reason", L.REASONS) + time("Time you stopped") + inp("Time you moved again (leave empty if still stopped)", "until", 'type="time"') + inp("Where", "place") + area("More about it", "note") + `<small class="lg-hint">For a breakdown, use Mechanical problem.</small>` + shot("stop", "Photo (optional)")],
       fault: ["Mechanical problem", () => inp("What is wrong?", "part", "required") + pick("Can the truck still drive?", "drive", yn("Yes, it can drive", "No, it cannot drive")) + time("Time it started") + inp("Where is the truck?", "place") + pick("What is happening now?", "status", L.FAULT_STATUS.slice(0, 4)) + area("More about it", "note") + shot("fault", "Photo (optional)")],
       update: ["Repair update", () => pick("How is the repair going?", "status", L.FAULT_STATUS) + area("What has been done, or what is needed?", "note") + inp("Money spent (UGX), if any", "costUgx", num) + time() + shot("u", "Photo (optional)")],
-      tyre: ["Tyre", () => `<label class="lbl">What was done<select class="field js-tyre" name="job"><option value="puncture">Puncture fixed</option><option value="new">Tyre changed</option></select></label>` + pick("Tyre position", "position", L.POS) + `<div class="js-new" hidden>${inp("Serial number of the tyre taken off", "oldSerial", 'autocapitalize="characters" autocomplete="off"')}${inp("Serial number of the tyre put on", "newSerial", 'autocapitalize="characters" autocomplete="off"')}<label class="lbl">Why was it changed?<select class="field" name="why">${L.TYRE_WHY.map((w) => `<option>${w}</option>`).join("")}</select></label><label class="lbl">Where is the old tyre?<select class="field" name="keptSpare"><option value="no">Taken away</option><option value="yes">Kept on the truck as the spare</option></select></label>${shot("old", "Photo of the old tyre's serial number")}${shot("new", "Photo of the new tyre's serial number")}</div>` + time() + km(false) + inp("Note", "note")],
+      tyre: ["Tyre", () => `<label class="lbl">What was done<select class="field js-tyre" name="job"><option value="puncture">Puncture fixed</option><option value="new">Tyre changed</option></select></label>` + pick("Tyre position", "position", L.POS) + `<div class="js-new" hidden><div class="js-old"></div><label class="lbl">New tyre: serial number (must be filled in)<input class="field ty-in js-newno" name="newSerial" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="30" /></label><p class="ty-big js-newbig" aria-live="polite">&nbsp;</p><small class="lg-hint">Copy it exactly. Not the size (such as 12.00R20). It locks after you submit.</small><label class="lbl">Why was it changed?<select class="field" name="why">${L.TYRE_WHY.map((w) => `<option>${w}</option>`).join("")}</select></label><label class="lbl">Where is the old tyre?<select class="field" name="keptSpare"><option value="no">Taken away</option><option value="yes">Kept on the truck as the spare</option></select></label>${shot("old", "Photo of the old tyre's serial number")}${shot("new", "Photo of the new tyre's serial number")}</div>` + time() + km(false) + inp("Note", "note")],
       fuel: ["Fuel", () => inp("Litres", "litres", 'inputmode="decimal" required') + inp("Amount (UGX)", "amountUgx", num) + inp("Station", "station") + km(false) + time() + shot("receipt", "Photo of the receipt")],
       other: ["Anything else", () => area("What happened?", "note", "required") + time() + shot("other", "Photo (optional)")],
       end: ["End day", () => km(true) + area("Any problem to fix before tomorrow?", "note")],
@@ -79,6 +79,21 @@
       form = { k: "check" }; msg = ""; draw();
       const h = root.querySelector(".js-tyres"); if (h) h.scrollIntoView({ block: "start", behavior: "smooth" });
     };
+  }
+  // changing a tyre: a number already on record is only confirmed; a missing or different one is written down
+  function bindChange(f, v) {
+    const E = f.elements, box = f.querySelector(".js-old"), big = f.querySelector(".js-newbig");
+    const write = (l) => `<label class="lbl">${l}<input class="field ty-in" name="oldSerial" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="30" /></label>`;
+    const old = () => {
+      const p = E.position.value, on = p && (L.slot(v.db, v.who.truck.id, p) || {}).serial;
+      if (!p) { box.innerHTML = `<p class="lg-hint">Choose the tyre position first.</p>`; return; }
+      if (!on) { box.innerHTML = write(p === L.SPARE ? "Old spare: serial number, if there was one" : "Old tyre: serial number (not recorded yet)"); return; }
+      box.innerHTML = `<div class="ty-rec"><span>Old tyre on record</span><p class="ty-big">•••• ${esc(L.norm(on).slice(-4))}</p><label class="lbl">Does the tyre you took off end with ${esc(L.norm(on).slice(-4))}?<select class="field" name="oldOk"><option value="">Choose</option><option value="yes">Yes, it is the same tyre</option><option value="no">No, the number is different</option></select></label><div class="js-diff"></div></div>`;
+      E.oldOk.onchange = () => { box.querySelector(".js-diff").innerHTML = E.oldOk.value === "no" ? write("Write the number on the tyre you took off") : ""; };
+    };
+    E.job.onchange = () => { f.querySelector(".js-new").hidden = E.job.value !== "new"; };
+    E.position.onchange = old; old();
+    f.querySelector(".js-newno").oninput = (e) => { big.textContent = L.showSerial(e.target.value) || "\u00a0"; };
   }
   // every step is a button: the driver picks the one he needs
   function tripCard(s) {
@@ -119,7 +134,7 @@
     on(".js-redo", (b) => { const t = view().s.trip; if (t) push({ op: "remove", id: t.id, step: b.dataset.step, was: t[L.AT[b.dataset.step]] }); here = locate(); });
     on(".js-move", (b) => push({ op: "move", id: b.dataset.id }));
     on(".js-del", (b) => { if (b.textContent !== "Remove?") { b.textContent = "Remove?"; setTimeout(() => { b.textContent = "✕"; }, 4000); return; } push({ op: "remove", id: b.dataset.id, n: Number(b.dataset.n), step: b.dataset.step, was: b.dataset.was }); });
-    const ty = root.querySelector(".js-tyre"); if (ty) ty.onchange = () => { root.querySelector(".js-new").hidden = ty.value !== "new"; };
+    const ty = root.querySelector(".js-tyre"); if (ty) bindChange(ty.closest("form"), v);
     const f = root.querySelector("form"); if (f && f.matches(".js-tyres")) bindTyres(f); else if (f) f.onsubmit = (ev) => { ev.preventDefault(); submit(f); };
   }
   function push(b) { box.queue.push({ body: { ...b, at: new Date().toISOString() } }); save(); msg = ""; draw(); flush(); }

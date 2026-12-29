@@ -189,6 +189,12 @@
         Object.assign(rec, { job: b.job === "new" ? "new" : "puncture", position: POS.includes(b.position) ? b.position : bad("Choose the tyre position"), oldSerial: norm(b.oldSerial).slice(0, 24), newSerial: norm(b.newSerial).slice(0, 24), why: txt(b.why, 40), keptSpare: b.keptSpare === "yes" });
         rec.odometerKm = odo(b.odometerKm, mine, t, false);
         if (rec.job === "new") {
+          // already on record: he only confirms it is the same tyre. Otherwise he writes the number he sees.
+          const on = (slot(db, truck.id, rec.position) || {}).serial;
+          if (on && b.oldOk === "yes") { rec.oldSerial = on; rec.oldOk = true; }
+          else if (on && !norm(rec.oldSerial)) bad(b.oldOk === "no" ? "Write the serial number of the tyre you took off" : "Say if the tyre you took off is the one on record");
+          else if (!on && !norm(rec.oldSerial) && rec.position !== SPARE) bad("Write the serial number of the tyre you took off");
+          if (!norm(rec.newSerial)) bad("Write the serial number of the new tyre");
           const empty = rec.position === SPARE && !norm(rec.oldSerial);
           if (!norm(rec.newSerial) || (!norm(rec.oldSerial) && !empty)) bad("Enter both tyre serial numbers");
           goodSerial(rec.newSerial);
@@ -316,7 +322,7 @@
       .concat((x.updates || []).map((u) => one({ t: at(u.at), icon: u.status === "Fixed" ? "done" : "fault", title: x.part + ": " + u.status.toLowerCase(), detail: join(u.note, u.costUgx ? ugx(u.costUgx) : "", u.status === "Fixed" ? "took " + span(at(u.at) - at(x.startAt)) : "", u.by && u.by !== x.driverName ? "by " + u.by : ""), photos: u.photo ? [u.photo] : [] })));
     const base = { t: t0, km: x.odometerKm || 0, gps: g.a, photos: all }, odoText = x.odometerKm ? km(x.odometerKm) : "";
     if (x.kind === "trip") return [one({ ...base, icon: "done", title: (x.trips > 1 ? x.trips + " trips: " : "Trip: ") + x.from + " → " + x.to, detail: join(x.cargo, x.tonnes ? x.tonnes + " t" + (x.trips > 1 ? " a trip" : "") : "", x.client, x.note) })];
-    if (x.kind === "tyre") return [one({ ...base, icon: "tyre", title: (x.job === "new" ? "Tyre changed: " : "Puncture fixed: ") + x.position, detail: join(x.job === "new" ? "old " + (showSerial(x.oldSerial) || "none") + ", new " + showSerial(x.newSerial) : "", x.why, x.fromSpare ? "spare was used" : "", x.keptSpare ? "old tyre kept as spare" : "", odoText, x.note) })];
+    if (x.kind === "tyre") return [one({ ...base, icon: "tyre", title: (x.job === "new" ? "Tyre changed: " : "Puncture fixed: ") + x.position, detail: join(x.job === "new" ? "old " + (showSerial(x.oldSerial) || "none") + (x.oldOk ? " (confirmed)" : "") + ", new " + showSerial(x.newSerial) : "", x.why, x.fromSpare ? "spare was used" : "", x.keptSpare ? "old tyre kept as spare" : "", odoText, x.note) })];
     if (x.kind === "check") return [one({ ...base, icon: "tyre", title: "Tyre serials recorded: " + Object.keys(x.serials || {}).length, detail: Object.entries(x.serials || {}).map(([p, v]) => p + " " + showSerial(v)).join(" · ") })];
     if (x.kind === "repair") return [one({ ...base, icon: "fault", title: "Repair: " + x.part, detail: join(x.place && "at " + x.place, x.note) })];
     if (x.kind === "fuel") return [one({ ...base, icon: "fuel", title: "Fuel: " + (x.litres ? x.litres + " L" : ugx(x.amountUgx)), detail: join(x.litres && x.amountUgx ? ugx(x.amountUgx) : "", x.station, odoText) })];
