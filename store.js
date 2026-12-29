@@ -2073,10 +2073,14 @@ function applyAction(db, user, body) {
     const truck = db.trucks.find((t) => t.id === body.truckId), n = Number(String(body.litres).replace(/[^\d.]/g, "")), size = Number(String(body.tankL || "").replace(/[^\d.]/g, ""));
     if (!truck) throw new Error("Truck not found");
     if (size) truck.tankL = Math.min(1500, size);
+    const rate = (v) => { const r = Number(String(v || "").replace(/[^\d.]/g, "")); if (r && (r < 0.5 || r > 10)) throw new Error("Check the km on 1 litre"); return r; };
+    const empty = rate(body.kmLEmpty), loaded = rate(body.kmLLoaded);
+    if (empty) truck.kmLEmpty = empty;
+    if (loaded) truck.kmLLoaded = loaded;
     if (String(body.litres || "").trim() !== "") {
       if (!(n >= 0) || (Number(truck.tankL) && n > Number(truck.tankL))) throw new Error("Check the litres. They cannot be more than the tank holds.");
       truck.fuelSet = { litres: Math.round(n), t: Date.now(), by: user.name };
-    } else if (!size) throw new Error("Enter the tank size or the litres");
+    } else if (!size && !empty && !loaded) throw new Error("Fill in at least one box");
   }
   if (["save_tyre", "swap_tyre", "clear_tyre"].includes(action)) {
     const truck = db.trucks.find((t) => t.id === body.truckId);

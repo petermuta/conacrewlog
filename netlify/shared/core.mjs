@@ -1004,7 +1004,7 @@ function logState(book, { drv, truck }) {
   const clean = ({ _u, _s, alert, alertOk, ...x }) => (x.kind === "check" ? { ...x, photos: {}, serials: Object.fromEntries(Object.entries(x.serials || {}).map(([p, v]) => [p, mask(v)])) } : x.kind === "tyre" && x.job === "new" ? { ...x, oldSerial: x.oldSerial && mask(x.oldSerial), newSerial: mask(x.newSerial) } : x);
   const last = mine.find((x) => x.kind === "trip");
   const open = (x) => (DayLog.isTrip(x) ? !x.deliverAt : ["stop", "fault"].includes(x.kind) && !x.closedAt);
-  return { drv: { id: drv.id, name: drv.name || "" }, truck: truck ? { id: truck.id, plate: truck.plate, odometerKm: truck.odometerKm || 0, hp: truck.hp, emptyL100: truck.emptyL100, loadedL100: truck.loadedL100, tankL: truck.tankL, spot: truck.spot, fuelSet: truck.fuelSet } : null,
+  return { drv: { id: drv.id, name: drv.name || "" }, truck: truck ? { id: truck.id, plate: truck.plate, odometerKm: truck.odometerKm || 0, kmLEmpty: truck.kmLEmpty, kmLLoaded: truck.kmLLoaded, tankL: truck.tankL, spot: truck.spot, fuelSet: truck.fuelSet } : null,
     // where the tank stood before today, so the phone can work out litres even without signal
     ...(truck ? tankToday(book, truck, today) : {}),
     logs: mine.filter((x) => x.date === today || open(x) || DayLog.events(x).some((e) => DayLog.day(e.t) === today)).map(clean),

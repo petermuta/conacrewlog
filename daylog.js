@@ -358,8 +358,9 @@
     return [one({ ...base, icon: "note", title: x.note || "Other", detail: "" })];
   }
   // ---------- fuel in litres, from the km driven ----------
-  // same rates as the rest of the app (store.js truckRates): the truck's own, or the usual for its engine
-  function rates(t) { const big = Number(t && t.hp) >= 400; return { empty: Number(t && t.emptyL100) || (big ? 17 : 16), loaded: Number(t && t.loadedL100) || (big ? 36 : 34) }; }
+  // km on one litre, from the owner's own experience with these trucks; the office can change it for each truck
+  const KM_L = { empty: 2.5, loaded: 1.5 };
+  function rates(t) { const e = Number(t && t.kmLEmpty) || KM_L.empty, l = Number(t && t.kmLLoaded) || KM_L.loaded; return { empty: 100 / e, loaded: 100 / l, kmEmpty: e, kmLoaded: l }; }
   const litres = (n) => Math.round(n).toLocaleString("en-UG") + " L";
   // walks everything this truck did in order: litres burned on each stretch, litres bought, and litres left
   // carry = where the tank stood when the first record here begins (the driver's phone only holds today)
