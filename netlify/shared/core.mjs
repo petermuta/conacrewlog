@@ -988,7 +988,7 @@ function logState(book, { drv, truck }) {
   const open = (x) => (DayLog.isTrip(x) ? !x.deliverAt : ["stop", "fault"].includes(x.kind) && !x.closedAt);
   return { drv: { id: drv.id, name: drv.name || "" }, truck: truck ? { id: truck.id, plate: truck.plate, odometerKm: truck.odometerKm || 0 } : null,
     logs: mine.filter((x) => x.date === today || open(x) || DayLog.events(x).some((e) => DayLog.day(e.t) === today)).map(clean),
-    last: last ? { from: last.to || last.from, pickup: last.pickup || "", to: last.to, cargo: last.cargo, client: last.client } : null,
+    last: last ? { from: last.to || last.from, pickup: last.pickup || last.goTo || "", to: last.to, cargo: last.cargo, client: last.client } : null,
     tyres: truck ? (book.tyres || []).filter((s) => s.truckId === truck.id && s.serial).map((s) => ({ truckId: s.truckId, pos: s.pos, serial: mask(s.serial) })) : [] };
 }
 export async function handleLog(kv, { method, body }) {

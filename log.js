@@ -27,15 +27,16 @@
     const shot = (n, l) => `<label class="lbl">${l}<input class="field js-shot" type="file" accept="image/*" data-shot="${n}" /></label>`;
     const pick = (l, n, o, val) => `<label class="lbl">${l}<select class="field" name="${n}" required><option value="">Choose</option>${o.map((x) => { const [a, b] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(a)}" ${a === val ? "selected" : ""}>${esc(b)}</option>`; }).join("")}</select></label>`;
     const yn = (y, n) => [["yes", y], ["no", n]];
+    const fuel = pick("Fuel level", "fuel", L.FUEL);
     const spare = t.spare ? "" : pick("Is the spare tyre on the truck?", "spare", yn("Yes, the spare is on", "No spare"));
     if (form.k === "check") return tyresHtml(v, inp, shot);
     if (STEP[form.k] && t[L.AT[form.k]]) return `<div class="card item dy-form"><div class="lg-top"><h2>${STEP[form.k]}: filled in at ${L.clock(t[L.AT[form.k]])}</h2><button type="button" class="js-close" aria-label="Close">✕</button></div>${L.day(t[L.AT[form.k]]) === L.day() ? `<p class="muted">Made a mistake? Take it back and fill it in again.</p><button type="button" class="btn btn-ghost wide js-redo" data-step="${form.k}" style="margin-top:12px">Take it back</button>` : `<p class="muted">Ask the office if this needs changing.</p>`}</div>`;
     const F = {
       start: ["Start day", () => km(true) + pick("Checked tyres, brakes, lights, oil and water. Is the truck safe?", "safe", yn("Yes, safe to drive", "No, there is a problem")) + inp("Problem or note", "note") + shot("truck", "Photo (optional)")],
-      rolling: ["Rolling to pickup", () => time("Time you started rolling") + inp("Leaving from", "from", "required", last.from) + inp("Pickup place", "pickup", "required", t.pickup || last.pickup) + (t.to ? "" : inp("Taking it to, if you know", "to", "", last.to)) + inp("Client", "client", "", t.client || last.client) + km(true) + spare + inp("Note", "note") + shot("s", "Photo (optional)")],
-      pickup: ["Arrived at " + (t.pickup || "pickup"), () => time("Time you arrived") + (t.pickup ? "" : inp("Pickup place", "pickup", "required", last.pickup)) + inp("Note", "note") + shot("s", "Photo (optional)")],
-      loaded: ["Loaded, leaving pickup", () => time("Time you left the pickup") + (t.pickup ? "" : inp("Pickup place", "pickup", "required", last.pickup)) + inp("What did you load?", "cargo", "required", last.cargo) + inp("Tonnes", "tonnes", 'inputmode="decimal"') + inp("Taking it to", "to", "required", t.to || last.to) + km(true) + spare + inp("Note", "note") + shot("s", "Photo of the loading or weighbridge slip (optional)")],
-      delivered: ["Delivered", () => time("Time you delivered") + (t.to ? "" : inp("Where did you deliver?", "to", "required", last.to)) + km(true) + inp("Who received it?", "received") + inp("Note", "note") + shot("s", "Photo of the delivery slip (optional)")],
+      rolling: ["Rolling", () => time("Time you started rolling") + inp("Going to", "goTo", "required", t.pickup || last.pickup) + fuel],
+      pickup: ["At pickup", () => time("Time you arrived") + inp("Pickup place", "pickup", "required", t.goTo || last.pickup) + km(true)],
+      loaded: ["Loaded", () => time("Time you finished loading") + inp("Material", "cargo", "required", last.cargo) + inp("Tonnes", "tonnes", 'inputmode="decimal" required') + fuel + spare + shot("s", "Photo of the weighbridge slip (optional)")],
+      delivered: ["Delivered", () => inp("Place of delivery", "to", "required", t.to || last.to) + time("Time you delivered") + fuel + km(true) + shot("s", "Photo of the delivery slip (optional)")],
       stop: ["Truck stopped", () => pick("Why did you stop?", "reason", L.REASONS) + time("Time you stopped") + inp("Time you moved again (leave empty if still stopped)", "until", 'type="time"') + inp("Where", "place") + area("More about it", "note") + `<small class="lg-hint">For a breakdown, use Mechanical problem.</small>` + shot("stop", "Photo (optional)")],
       fault: ["Mechanical problem", () => inp("What is wrong?", "part", "required") + pick("Can the truck still drive?", "drive", yn("Yes, it can drive", "No, it cannot drive")) + time("Time it started") + inp("Where is the truck?", "place") + pick("What is happening now?", "status", L.FAULT_STATUS.slice(0, 4)) + area("More about it", "note") + shot("fault", "Photo (optional)")],
       update: ["Repair update", () => pick("How is the repair going?", "status", L.FAULT_STATUS) + area("What has been done, or what is needed?", "note") + inp("Money spent (UGX), if any", "costUgx", num) + time() + shot("u", "Photo (optional)")],
@@ -44,7 +45,7 @@
       other: ["Anything else", () => area("What happened?", "note", "required") + time() + shot("other", "Photo (optional)")],
       end: ["End day", () => km(true) + area("Any problem to fix before tomorrow?", "note")],
     }[form.k];
-    return `<form class="card item dy-form"><div class="lg-top"><h2>${esc(F[0])}</h2><button type="button" class="js-close" aria-label="Close">✕</button></div>${F[1]()}<p class="lg-err" role="alert" hidden></p><button class="btn btn-primary wide" style="margin-top:14px">Save</button></form>`;
+    return `<form class="card item dy-form"><div class="lg-top"><h2>${esc(F[0])}</h2><button type="button" class="js-close" aria-label="Close">✕</button></div>${F[1]()}<p class="lg-err" role="alert" hidden></p><button class="btn btn-primary wide" style="margin-top:14px">Submit</button></form>`;
   }
   // the truck from above: tap a wheel, copy its number, submit. After that it is locked.
   function tyresHtml(v, inp, shot) {
@@ -82,8 +83,9 @@
   // every step is a button: the driver picks the one he needs
   function tripCard(s) {
     const t = s.trip || {}, on = L.STEPS.filter((k) => t[L.AT[k]]), next = L.STEPS.find((k, i) => !t[L.AT[k]] && i > L.STEPS.indexOf(on[on.length - 1]));
-    return `<div class="card item lg-trip"><b>${s.trip ? "Trip: " + esc(t.pickup || t.from || "") + (t.to ? " → " + esc(t.to) : "") : "Next trip"}</b><p class="muted">Tap the step you are at.</p>
-      <div class="lg-steps">${L.STEPS.map((k) => `<button type="button" class="${t[L.AT[k]] ? "on" : k === next ? "next" : ""} ${form && form.k === k ? "sel" : ""}" data-form="${k}" ${s.trip ? `data-id="${esc(t.id)}"` : ""}><b>${STEP[k]}</b><span>${t[L.AT[k]] ? "✓ " + L.clock(t[L.AT[k]]) : "Tap"}</span></button>`).join("")}</div></div>`;
+    const name = t.pickup || t.goTo || "pickup", now = { rolling: "Rolling to " + name, pickup: "At " + name, loaded: "Loaded" + (t.cargo ? " with " + t.cargo : "") + ", on the way" }[t.status];
+    return `<div class="card item lg-trip"><b>${s.trip ? "Now: " + esc(now) : "Next trip"}</b><p class="muted">${s.trip ? "Since " + L.clock(t[L.AT[t.status]]) + ". Tap the next step when you get there." : "Tap the step you are at."}</p>
+      <div class="lg-steps">${L.STEPS.map((k) => `<button type="button" class="${t[L.AT[k]] ? "on" : k === next ? "next" : ""} ${form && form.k === k ? "sel" : ""}" data-form="${k}" ${s.trip ? `data-id="${esc(t.id)}"` : ""}><b>${STEP[k]}</b><span>${t[L.AT[k]] ? "✓ Submitted " + L.clock(t[L.AT[k]]) : "Tap to fill in"}</span></button>`).join("")}</div></div>`;
   }
   function line(e, v, lastOf) {
     const x = e.rec, mine = (e.step || lastOf === e) && L.day(e.t) === L.day() && x.kind !== "check" && !(x.kind === "tyre" && x.job === "new");
@@ -138,8 +140,8 @@
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, "0")).join("");
   async function submit(f) {
     const btn = f.querySelector("button.btn-primary"), err = f.querySelector(".lg-err"), k = form.k;
-    const fail = (m) => { err.textContent = m; err.hidden = false; btn.disabled = false; btn.textContent = "Save"; };
-    btn.disabled = true; btn.textContent = "Saving…"; err.hidden = true;
+    const fail = (m) => { err.textContent = m; err.hidden = false; btn.disabled = false; btn.textContent = "Submit"; };
+    btn.disabled = true; btn.textContent = "Submitting…"; err.hidden = true;
     const b = Object.fromEntries([...new FormData(f)].filter(([, v]) => typeof v === "string"));
     b.at = new Date().toISOString(); b.photos = {};
     b.cid = newId();
@@ -149,7 +151,11 @@
     for (const i of f.querySelectorAll(".js-shot")) if (i.files[0] && (k !== "tyre" || b.job === "new")) { const p = await shrink(i.files[0]); if (!p) return fail("That photo could not be used. Take it again."); b.photos[i.dataset.shot] = p; }
     b.gps = await Promise.race([here || locate(), new Promise((ok) => setTimeout(() => ok(null), 4000))]);
     const m = await sendOne(b); if (m) return fail(m);
-    form = null; msg = box.queue.some((q) => q.body === b) ? "" : "Saved. The office can see it."; draw(); window.scrollTo({ top: 0, behavior: "smooth" });
+    // the button shows what happened before the form closes
+    const sent = !box.queue.some((q) => q.body === b);
+    btn.textContent = sent ? "✓ Submitted" : "Saved, waiting for signal"; btn.classList.add(sent ? "lg-sent" : "lg-held");
+    await new Promise((ok) => setTimeout(ok, 900));
+    form = null; msg = sent ? "Submitted. The office can see it." : ""; draw(); window.scrollTo({ top: 0, behavior: "smooth" });
   }
   // put one entry on the phone and send it; returns what is wrong, or nothing
   async function sendOne(b) {
