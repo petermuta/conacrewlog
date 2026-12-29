@@ -8,7 +8,7 @@
   const save = () => { try { localStorage.setItem(BOX, JSON.stringify(box)); return true; } catch (e) { return false; } };
   const useKey = () => { let k = ""; try { k = decodeURIComponent(location.hash.slice(1)); } catch (e) {} if (k && k !== box.k) box = { k, queue: [] }; box.queue = box.queue || []; save(); };
   useKey();
-  let form = null, msg = "", gone = "", here = null, tab = "trip", wheel = "", noPlace = false;
+  let peek = "", form = null, msg = "", gone = "", here = null, tab = "trip", wheel = "", noPlace = false;
   const inApp = () => { try { return !!localStorage.getItem("conacrew.user.v2"); } catch (e) { return false; } };
 
   // what the office has, plus what is still waiting on this phone
@@ -109,6 +109,11 @@
     E.position.onchange = old; old();
     f.querySelector(".js-newno").oninput = (e) => { big.textContent = L.showSerial(e.target.value) || "\u00a0"; };
   }
+  // a green step opens to show what he entered; tapped again, it closes
+  function peekHtml(t, k, v) {
+    const info = L.stepInfo(t, k, v.tank); if (!info) return "";
+    return `<div class="lg-peek"><dl>${info.rows.map(([l, x]) => `<div><dt>${esc(l)}</dt><dd>${esc(x)}</dd></div>`).join("")}</dl>${info.photo ? `<img src="${esc(info.photo)}" alt="Photo" />` : ""}${L.day(t[L.AT[k]]) === L.day() ? `<button type="button" class="js-redo" data-step="${k}" data-id="${esc(t.id)}">Made a mistake? Fill it in again</button>` : ""}</div>`;
+  }
   // every step is a button: the driver picks the one he needs
   function tripTab(v) {
     const s = v.s, t = s.trip || {}, on = L.STEPS.filter((k) => t[L.AT[k]]), next = L.STEPS.find((k, i) => !t[L.AT[k]] && i > L.STEPS.indexOf(on[on.length - 1]));
@@ -117,7 +122,7 @@
     const left = v.tank && v.tank.left, tk = Number(v.who.truck.tankL) || 0;
     return `${s.start ? "" : `<button type="button" class="lg-cta" data-form="start"><span><b>Start day</b><small>Safety check before you drive</small></span>${ICON.go}</button>`}
       <section class="card item"><p class="lg-cap">${s.trip ? "Current trip" : "Next trip"}</p><h2>${s.trip ? esc(now) : "Not started"}</h2>${s.trip ? `<p class="muted">Since ${L.clock(t[L.AT[t.status]])}</p>` : ""}
-      <div class="lg-steps">${L.STEPS.map((k, i) => { const d = t[L.AT[k]]; return `<button type="button" class="${d ? "on" : k === next ? "next" : ""}" data-form="${k}" ${s.trip ? `data-id="${esc(t.id)}"` : ""}><i>${d ? ICON.done : i + 1}</i><span><b>${STEP[k]}</b><small>${d ? "Submitted " + L.clock(d) : ask[k]}</small></span>${k === next ? `<em>Fill in</em>` : ICON.go}</button>`; }).join("")}</div></section>
+      <div class="lg-steps">${L.STEPS.map((k, i) => { const d = t[L.AT[k]], open = d && peek === t.id + ":" + k; return `<button type="button" class="${d ? "on" : k === next ? "next" : ""} ${open ? "open" : ""}" ${d ? `data-peek="${esc(t.id)}:${k}" aria-expanded="${!!open}"` : `data-form="${k}"`} ${s.trip ? `data-id="${esc(t.id)}"` : ""}><i>${d ? ICON.done : i + 1}</i><span><b>${STEP[k]}</b><small>${d ? "Submitted " + L.clock(d) : ask[k]}</small></span>${k === next ? `<em>Fill in</em>` : ICON.go}</button>${open ? peekHtml(t, k, v) : ""}`; }).join("")}</div></section>
       <section class="card item lg-fuel"><p class="lg-cap">Fuel, by distance</p><div class="lg-two"><div><small>Left in the tank</small><b>${left !== null && left !== undefined ? "about " + L.litres(left) : "After a full tank"}</b></div><div><small>Used today</small><b>${s.usedL >= 1 ? "about " + L.litres(s.usedL) : "0 L"}</b></div></div>${tk && left !== null && left !== undefined ? `<div class="lg-bar"><i style="width:${Math.max(2, Math.min(100, Math.round((left / tk) * 100)))}%"></i></div>` : ""}</section>
       ${s.start && !s.end ? `<button type="button" class="lg-cta quiet" data-form="end"><span><b>End day</b><small>After parking the truck</small></span>${ICON.go}</button>` : ""}`;
   }
@@ -157,7 +162,8 @@
     const on = (q, fn) => root.querySelectorAll(q).forEach((b) => { b.onclick = () => fn(b); });
     on(".js-close", () => { form = null; draw(); window.scrollTo(0, 0); });
     on(".js-drop", (b) => { box.queue = box.queue.filter((q) => q.body.at !== b.dataset.at); save(); draw(); });
-    on(".js-redo", (b) => { const t = view().s.trip; if (t) push({ op: "remove", id: t.id, step: b.dataset.step, was: t[L.AT[b.dataset.step]] }); here = locate(); });
+    on("[data-peek]", (b) => { peek = peek === b.dataset.peek ? "" : b.dataset.peek; msg = ""; draw(); });
+    on(".js-redo", (b) => { const t = view().s.trip, k = b.dataset.step; if (!t) return; const was = t[L.AT[k]], more = L.STEPS.filter((x) => t[L.AT[x]]).length > 1; peek = ""; form = { k, id: more ? t.id : undefined }; here = locate(); push({ op: "remove", id: t.id, step: k, was }); });
     on(".js-move", (b) => push({ op: "move", id: b.dataset.id }));
     on(".js-del", (b) => { if (b.textContent !== "Remove?") { b.textContent = "Remove?"; setTimeout(() => { b.textContent = "✕"; }, 4000); return; } push({ op: "remove", id: b.dataset.id, n: Number(b.dataset.n), step: b.dataset.step, was: b.dataset.was }); });
     const ty = root.querySelector(".js-tyre"); if (ty) bindChange(ty.closest("form"), v);
