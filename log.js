@@ -9,9 +9,9 @@
   const useKey = () => { let k = ""; try { k = decodeURIComponent(location.hash.slice(1)); } catch (e) {} if (k && k !== box.k) box = { k, queue: [] }; box.queue = box.queue || []; save(); };
   useKey();
   let peek = "", form = null, msg = "", gone = "", here = null, tab = "trip", wheel = "", noPlace = false;
-  // whether this page may use the location yet: "ask" shows a button for it
+  // the phone asks for location when he taps Start rolling (or any other entry); only a blocked location is mentioned here
   let place = "";
-  const askPlace = async () => { try { const p = await navigator.permissions.query({ name: "geolocation" }), set = () => { const was = place; place = p.state === "prompt" ? "ask" : p.state === "denied" ? "off" : ""; if (was !== place && !form && !busyForm()) draw(); }; p.onchange = set; set(); } catch (e) {} };
+  const askPlace = async () => { try { const p = await navigator.permissions.query({ name: "geolocation" }), set = () => { const was = place; place = p.state === "denied" ? "off" : ""; if (was !== place && !form && !busyForm()) draw(); }; p.onchange = set; set(); } catch (e) {} };
   const away = new Date().getTimezoneOffset() !== -180; // this phone is not on Uganda time
 
   // what the office has, plus what is still waiting on this phone
@@ -49,7 +49,7 @@
     if (STEP[form.k] && t[L.AT[form.k]]) return `<div class="card item dy-form">${top(STEP[form.k] + ": submitted " + L.clock(t[L.AT[form.k]]))}${L.day(t[L.AT[form.k]]) === L.day() ? `<p class="muted">Made a mistake? Take it back and fill it in again.</p><button type="button" class="btn btn-ghost wide js-redo" data-step="${form.k}" style="margin-top:12px">Take it back</button>` : `<p class="muted">Ask the office if this needs changing.</p>`}</div>`;
     const F = {
       start: ["Start day", () => pick("Checked tyres, brakes, lights, oil and water. Is the truck safe?", "safe", yn("Yes, safe to drive", "No, there is a problem")) + inp("Problem or note", "note") + shot("truck", "Photo (optional)")],
-      rolling: ["Rolling", () => time("Time you started rolling") + inp("Going to", "goTo", "required", t.pickup || last.pickup)],
+      rolling: ["Start rolling", () => time("Time you started rolling") + inp("Going to", "goTo", "required", t.pickup || last.pickup)],
       pickup: ["At pickup", () => time("Time you arrived") + inp("Pickup place", "pickup", "required", t.goTo || last.pickup)],
       loaded: ["Loaded", () => time("Time you finished loading") + inp("Material", "cargo", "required", last.cargo) + inp("Tonnes", "tonnes", 'inputmode="decimal" required') + spare + shot("s", "Photo of the weighbridge slip (optional)")],
       delivered: ["Delivered", () => inp("Place of delivery", "to", "required", t.to || last.to) + time("Time you delivered") + shot("s", "Photo of the delivery slip (optional)")],
@@ -125,7 +125,7 @@
     const left = v.tank && v.tank.left, tk = Number(v.who.truck.tankL) || 0;
     return `${s.start ? "" : `<button type="button" class="lg-cta" data-form="start"><span><b>Start day</b><small>Safety check before you drive</small></span>${ICON.go}</button>`}
       <section class="card item"><p class="lg-cap">${s.trip ? "Current trip" : "Next trip"}</p><h2>${s.trip ? esc(now) : "Not started"}</h2>${s.trip ? `<p class="muted">Since ${L.clock(t[L.AT[t.status]])}</p>` : ""}
-      <div class="lg-steps">${L.STEPS.map((k, i) => { const d = t[L.AT[k]], open = d && peek === t.id + ":" + k; return `<button type="button" class="${d ? "on" : k === next ? "next" : ""} ${open ? "open" : ""}" ${d ? `data-peek="${esc(t.id)}:${k}" aria-expanded="${!!open}"` : `data-form="${k}"`} ${s.trip ? `data-id="${esc(t.id)}"` : ""}><i>${d ? ICON.done : i + 1}</i><span><b>${STEP[k]}</b><small>${d ? "Submitted " + L.clock(d) : ask[k]}</small></span>${k === next ? `<em>Fill in</em>` : ICON.go}</button>${open ? peekHtml(t, k, v) : ""}`; }).join("")}</div></section>
+      <div class="lg-steps">${L.STEPS.map((k, i) => { const d = t[L.AT[k]], open = d && peek === t.id + ":" + k; return `<button type="button" class="${d ? "on" : k === next ? "next" : ""} ${open ? "open" : ""}" ${d ? `data-peek="${esc(t.id)}:${k}" aria-expanded="${!!open}"` : `data-form="${k}"`} ${s.trip ? `data-id="${esc(t.id)}"` : ""}><i>${d ? ICON.done : i + 1}</i><span><b>${k === "rolling" && !d ? "Start rolling" : STEP[k]}</b><small>${d ? "Submitted " + L.clock(d) : ask[k]}</small></span>${k === next ? `<em>Fill in</em>` : ICON.go}</button>${open ? peekHtml(t, k, v) : ""}`; }).join("")}</div></section>
       <section class="card item lg-fuel"><p class="lg-cap">Fuel, by distance</p><div class="lg-two"><div><small>Left in the tank</small><b>${left !== null && left !== undefined ? "about " + L.litres(left) : "After a full tank"}</b></div><div><small>Used today</small><b>${s.usedL >= 1 ? "about " + L.litres(s.usedL) : "0 L"}</b></div></div>${tk && left !== null && left !== undefined ? `<div class="lg-bar"><i style="width:${Math.max(2, Math.min(100, Math.round((left / tk) * 100)))}%"></i></div>` : ""}</section>
       ${s.start && !s.end ? `<button type="button" class="lg-cta quiet" data-form="end"><span><b>End day</b><small>After parking the truck</small></span>${ICON.go}</button>` : ""}`;
   }
@@ -158,12 +158,11 @@
       ${s.faults.map((x) => `<div class="lg-live"><div><b>${esc(x.part)}</b><small>${esc(x.status)}, since ${esc(L.dayName(L.day(x.startAt)))} ${L.clock(x.startAt)}</small></div><button type="button" data-form="update" data-id="${esc(x.id)}">Update</button></div>`).join("")}`;
     const body = tab === "report" ? reportTab(s) : tab === "tyres" ? rows([["tyre", "Change or fix a tyre", "New tyre, or a puncture repaired"]]) + tyresHtml(v) : tab === "today" ? todayTab(v) : tripTab(v);
     root.innerHTML = form ? `${head}${notes}${formHtml(v)}` : `${head}${notes}${live}${body}
-      <p class="lg-foot">The office sees what you submit, and where you submitted it.</p>${place ? `<p class="lg-foot">${place === "ask" ? `<button type="button" class="btn btn-ghost js-place">Allow location</button>` : "Location is off for this page. Turn it on in the phone settings, so the km are recorded."}</p>` : ""}
+      <p class="lg-foot">The office sees what you submit, and where you submitted it.</p>${place === "off" ? `<p class="lg-foot">Location is off for this page. Turn it on in the phone settings, so the km are recorded.</p>` : ""}
       <nav class="lg-nav" aria-label="Daily log">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ""}>${ICON[k]}<span>${l}</span>${k === "tyres" && left ? `<u aria-label="${left} not recorded">${left}</u>` : k === "report" && (s.open || s.faults.length) ? `<u class="dot"></u>` : ""}</button>`).join("")}</nav>`;
     root.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { tab = b.dataset.tab; msg = ""; wheel = ""; draw(); window.scrollTo(0, 0); }; });
     root.querySelectorAll("[data-form]").forEach((b) => { b.onclick = () => { form = { k: b.dataset.form, id: b.dataset.id }; msg = ""; here = locate(); draw(); window.scrollTo(0, 0); }; });
     const on = (q, fn) => root.querySelectorAll(q).forEach((b) => { b.onclick = () => fn(b); });
-    on(".js-place", async (b) => { b.disabled = true; const g = await locate(); place = g ? "" : noPlace ? "off" : "ask"; msg = g ? "Location is on. The km are recorded for you." : ""; draw(); });
     on(".js-close", () => { form = null; draw(); window.scrollTo(0, 0); });
     on(".js-drop", (b) => { box.queue = box.queue.filter((q) => q.body.at !== b.dataset.at); save(); draw(); });
     on("[data-peek]", (b) => { peek = peek === b.dataset.peek ? "" : b.dataset.peek; msg = ""; draw(); });
