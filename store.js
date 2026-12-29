@@ -151,14 +151,14 @@ function estimateFuel(distanceKm, kmPerLitre, dieselUgx) {
   const litres = kmPerLitre > 0 ? distanceKm / kmPerLitre : 0;
   return { litres: Math.round(litres * 10) / 10, fuelUgx: Math.round(litres * dieselUgx) };
 }
-const HOWO = { 370: { emptyL100: 16, loadedL100: 34 }, 420: { emptyL100: 17, loadedL100: 36 } };
-function howoRates(hp) { return Number(hp) >= 400 ? HOWO[420] : HOWO[370]; }
-// litres per 100 km for one truck: its own figures when the office set them, else the HOWO figures for its engine
+// km on one litre: the owner's own figures for these trucks, used everywhere (the daily log has the same ones in daylog.js).
+// The office can change them for one truck on its page or under Set fuel. Returned as litres per 100 km.
 function truckRates(t) {
-  const base = howoRates(t && typeof t === "object" ? t.hp : t);
-  if (!t || typeof t !== "object") return { loaded: base.loadedL100, empty: base.emptyL100 };
-  return { loaded: Number(t.loadedL100) || base.loadedL100, empty: Number(t.emptyL100) || base.emptyL100 };
+  return { loaded: 100 / (Number(t && t.kmLLoaded) || 1.5), empty: 100 / (Number(t && t.kmLEmpty) || 2.5) };
 }
+// diesel price for new estimates; 5200 was the price built into the app before December 2026, so it counts as not set
+const DIESEL_UGX = 7200;
+const dieselNow = (db) => (Number(db.dieselDefaultUgx) && Number(db.dieselDefaultUgx) !== 5200 ? Number(db.dieselDefaultUgx) : DIESEL_UGX);
 // emptyKm at the empty rate, loadedKm at the loaded rate; hpOrTruck is the engine hp or the truck itself
 function estimateTripFuel(emptyKm, loadedKm, hpOrTruck, dieselUgx) {
   const r = truckRates(hpOrTruck);
@@ -379,7 +379,7 @@ function scopedDb(db, user) {
       payInfo: db.payInfo || null,
       pricing: db.pricing || null,
       taxInfo: { ...TAX_START, ...(db.taxInfo || {}) },
-      dieselDefaultUgx: db.dieselDefaultUgx,
+      dieselDefaultUgx: dieselNow(db),
       trucks: db.trucks,
       drivers: db.drivers,
       contractors: db.contractors,
@@ -430,7 +430,7 @@ function scopedDb(db, user) {
           model: rawTruck.model,
           odometerKm: rawTruck.odometerKm,
           kmPerLitre: rawTruck.kmPerLitre,
-          hp: rawTruck.hp || 370, loadedL100: rawTruck.loadedL100 || "", emptyL100: rawTruck.emptyL100 || "",
+          hp: rawTruck.hp || 370, kmLLoaded: rawTruck.kmLLoaded || "", kmLEmpty: rawTruck.kmLEmpty || "",
           status: rawTruck.status,
         }
       : null;
@@ -454,7 +454,7 @@ function scopedDb(db, user) {
       fuelLogs: db.fuelLogs.filter((f) => f.driverId === myId),
       contractors: (db.contractors || []).map((c) => ({ id: c.id, name: c.name, phone: c.phone || "" })),
       cargoTypes: db.cargoTypes || [],
-      dieselDefaultUgx: db.dieselDefaultUgx,
+      dieselDefaultUgx: dieselNow(db),
       inspections: (db.inspections || []).filter((x) => x.driverId === myId),
       dayLogs: (db.dayLogs || []).filter((x) => x.driverId === myId),
       fleetTasks: (db.fleetTasks || []).filter((t) => t.driverId === myId),
@@ -470,7 +470,7 @@ function scopedDb(db, user) {
     return {
       role: user.role,
       me: publicUser(user),
-      dieselDefaultUgx: db.dieselDefaultUgx,
+      dieselDefaultUgx: dieselNow(db),
       sellers: db.sellers,
       mills: db.mills,
       caneBuys: db.caneBuys,
@@ -805,9 +805,8 @@ function applyAction(db, user, body) {
     if (body.hp) t.hp = Number(body.hp) >= 400 ? 420 : 370;
     if (body.year) t.year = Number(body.year) || t.year;
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(body.fuelCheckedAt || ""))) t.fuelCheckedAt = body.fuelCheckedAt;
-    if (body.loadedL100 !== undefined) t.loadedL100 = Math.min(90, Math.max(0, Number(body.loadedL100) || 0)) || "";
+    for (const k of ["kmLEmpty", "kmLLoaded"]) if (body[k] !== undefined && Number(body[k])) { if (Number(body[k]) < 0.5 || Number(body[k]) > 10) throw new Error("Check the km on 1 litre"); t[k] = Number(body[k]); }
     if (body.tankL !== undefined) t.tankL = Math.min(1500, Math.max(0, Number(body.tankL) || 0)) || "";
-    if (body.emptyL100 !== undefined) t.emptyL100 = Math.min(90, Math.max(0, Number(body.emptyL100) || 0)) || "";
     if (body.odometerKm !== undefined && body.odometerKm !== "") t.odometerKm = Number(body.odometerKm) || 0;
     if (body.nextServiceKm !== undefined && body.nextServiceKm !== "") t.nextServiceKm = Number(body.nextServiceKm) || 0;
     if (body.insuranceExpiry !== undefined) t.insuranceExpiry = day(body.insuranceExpiry);
@@ -981,7 +980,7 @@ function applyAction(db, user, body) {
       fuelCostUgx: body.payBasis === "count" && body.clientFuel !== "0" ? 0 : Number(body.fuelCostUgx) || 0,
       ...(Number(body.pickupLat) && Number(body.pickupLng) ? { pickupPin: { lat: Number(body.pickupLat), lng: Number(body.pickupLng) } } : {}),
       ...(Number(body.dropLat) && Number(body.dropLng) ? { dropPin: { lat: Number(body.dropLat), lng: Number(body.dropLng) } } : {}),
-      dieselUgxPerLitre: Number(body.dieselUgxPerLitre) || db.dieselDefaultUgx || 0,
+      dieselUgxPerLitre: Number(body.dieselUgxPerLitre) || dieselNow(db),
       kmToPickup: Number(body.kmToPickup) || 0,
       kmHaul: Number(body.kmHaul) || 0,
       materialBy: user.role === "admin" && body.materialBy === "us" ? "us" : "client",
@@ -1009,7 +1008,7 @@ function applyAction(db, user, body) {
     }
     if (job0 && job0.km && !job0.fuelLitres) {
       const truck = db.trucks.find((t) => t.id === job0.truckId) || {};
-      const diesel = job0.dieselUgxPerLitre || db.dieselDefaultUgx;
+      const diesel = job0.dieselUgxPerLitre || dieselNow(db);
       const dead = job0.kmToPickup || 0;
       const haul = job0.kmHaul || job0.km || 0;
       const f = estimateTripFuel(dead + haul, haul, truck, diesel);
@@ -1334,7 +1333,7 @@ function applyAction(db, user, body) {
   if (action === "create_cane_buy") {
     const type = body.type === "trip" ? "trip" : "acre";
     const kmPerLitre = Number(body.kmPerLitre) || 3.1;
-    const diesel = Number(body.dieselUgxPerLitre) || db.dieselDefaultUgx;
+    const diesel = Number(body.dieselUgxPerLitre) || dieselNow(db);
     const transportKm = Number(body.transportKm) || 0;
     const fuel = estimateFuel(transportKm, kmPerLitre, diesel);
     const acres = type === "acre" ? Number(body.acres) || 0 : undefined;
