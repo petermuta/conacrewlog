@@ -503,6 +503,14 @@ export async function handleSync(kv, { method, token, body, ip, geo }) {
     return out;
   }
 
+  // the office's list of personal daily-log links (admins only); reset makes a new one and stops the old one
+  if (op === "log_links") {
+    const { book } = await loadBook(kv);
+    const who = await readToken(kv, book, token);
+    if (!who) return { status: 401, body: { error: "signin" } };
+    if (who.user.role !== "admin") return { status: 403, body: { error: "Admins only" } };
+    return { status: 200, body: { links: await logLinks(kv, book, body.reset ? String(body.reset) : "") } };
+  }
   if (op === "push_key") return { status: 200, body: { key: (await vapidKeys(kv)).publicKey } };
   if (op === "push_sub" || op === "push_unsub") {
     const { book } = await loadBook(kv);
@@ -932,4 +940,132 @@ export async function handleBook(kv, { method, body, query, ip, geo, ua }) {
     return out;
   }
   return { status: 400, body: { error: "unknown" } };
+}
+
+// ---------- daily log by personal link: a driver fills in without signing in ----------
+// Each driver has one secret link. It can only read and add that driver's own daily log.
+// Keys live outside the book, so no phone but an admin's ever receives them.
+const LOG_PER_DAY = 80;
+const newLogKey = () => crypto.randomBytes(18).toString("base64url");
+async function logLinks(kv, book, resetId) {
+  for (let i = 0; i < 6; i++) {
+    const got = await kv.get("loglinks");
+    const all = got ? JSON.parse(got.text) : {};
+    let changed = false;
+    (book.drivers || []).filter((d) => !d.archived).forEach((d) => { if (!all[d.id] || d.id === resetId) { all[d.id] = newLogKey(); changed = true; } });
+    Object.keys(all).forEach((id) => { if (!(book.drivers || []).some((d) => d.id === id && !d.archived)) { delete all[id]; changed = true; } });
+    if (!changed || (await kv.set("loglinks", JSON.stringify(all), got ? { etag: got.etag } : { onlyIfNew: true }))) return all;
+  }
+  throw Object.assign(new Error("Busy, try again"), { status: 503 });
+}
+const ugDay = (t) => new Date(t + 3 * 3600e3).toISOString().slice(0, 10);
+const ugClock = (t) => new Date(t + 3 * 3600e3).toISOString().slice(11, 16);
+function logDriver(book, all, k) {
+  const id = k.length >= 20 && Object.keys(all).find((d) => all[d] === k);
+  const drv = id && (book.drivers || []).find((d) => d.id === id && !d.archived);
+  if (!drv) return null;
+  const user = (book.users || []).find((u) => u.driverId === drv.id);
+  if (user && (user.active === false || user.lockedAt)) return null;
+  const truck = (book.trucks || []).find((t) => t.id === drv.assignedTruckId) || (book.trucks || []).find((t) => t.assignedDriverId === drv.id) || null;
+  return { drv, user, truck };
+}
+function logState(book, { drv, truck }) {
+  const today = ugDay(now()), mine = (book.dayLogs || []).filter((x) => x.driverId === drv.id);
+  const clean = ({ _u, _s, ...x }) => x;
+  const last = mine.find((x) => x.kind === "trip");
+  return { name: drv.name, plate: truck ? truck.plate : "", odometerKm: truck ? truck.odometerKm || 0 : 0, today,
+    entries: mine.filter((x) => x.date === today || (x.kind === "stop" && !x.closedAt)).map(clean),
+    last: last ? { from: last.from, to: last.to, cargo: last.cargo, client: last.client } : null };
+}
+// same rules as the app's own daily log form
+function buildLog(book, { drv, truck }, e, photos) {
+  const bad = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
+  if (!truck) bad("No truck is linked to you. Ask the office.");
+  const kind = ["start", "trip", "stop", "tyre", "repair", "fuel", "other", "end"].includes(e.kind) ? e.kind : bad("Choose what you are doing");
+  const num = (v) => Math.max(0, Number(String(v == null ? "" : v).replace(/[^\d.]/g, "")) || 0);
+  // filled in without signal: keep the time it was written, up to 3 days back
+  const at = Math.min(now(), Math.max(now() - 3 * 864e5, Date.parse(e.at) || now()));
+  const date = ugDay(at), all = (book.dayLogs || []).filter((x) => x.driverId === drv.id), mine = all.filter((x) => x.date === date);
+  if (mine.length >= LOG_PER_DAY) bad("Too many entries today. Call the office.");
+  const rec = { id: "dl-" + e.cid, date, at: new Date(at).toISOString(), kind, driverId: drv.id, driverName: drv.name || "", truckId: truck.id, plate: truck.plate, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(e.time || "")) ? e.time : ugClock(at), note: clip(e.note, 400), photos, via: "link" };
+  if (kind === "start" || kind === "end") {
+    if (mine.some((x) => x.kind === kind)) bad(kind === "start" ? "You already started today." : "You already ended today.");
+    rec.odometerKm = Math.round(num(e.odometerKm)) || bad("Enter the odometer (km)");
+    const st = mine.find((x) => x.kind === "start");
+    if (kind === "end" && st && rec.odometerKm < st.odometerKm) bad("The odometer is lower than this morning (" + st.odometerKm + " km). Check it.");
+    if (kind === "start") { rec.safe = ["yes", "no"].includes(e.safe) ? e.safe : bad("Say if the truck is safe to drive"); if (rec.safe === "no" && !rec.note) bad("Write what is wrong with the truck"); }
+  }
+  if (kind === "trip") {
+    Object.assign(rec, { from: clip(e.from, 80), to: clip(e.to, 80), cargo: clip(e.cargo, 60), tonnes: num(e.tonnes), trips: Math.min(20, Math.max(1, Math.round(num(e.trips)) || 1)), client: clip(e.client, 80) });
+    if (!rec.from || !rec.to) bad("Enter where the trip started and ended");
+  }
+  if (kind === "stop") {
+    rec.reason = clip(e.reason, 40) || bad("Choose why the truck stopped");
+    if (all.some((x) => x.kind === "stop" && !x.closedAt)) bad("The truck is already marked as stopped. Tap Moving again first.");
+    rec.startAt = new Date(date + "T" + rec.time + ":00+03:00").toISOString();
+    if (Date.parse(rec.startAt) > now() + 60e3) bad("The stop time is in the future. Check it.");
+  }
+  if (kind === "tyre") {
+    Object.assign(rec, { job: e.job === "new" ? "new" : "puncture", position: clip(e.position, 40) || bad("Choose the tyre position"), oldSerial: clip(e.oldSerial, 40), newSerial: clip(e.newSerial, 40) });
+    if (rec.job === "new" && (!rec.oldSerial || !rec.newSerial)) bad("Enter both tyre serial numbers");
+    if (rec.job === "new" && (!photos.old || !photos.new)) bad("Add a photo of the old tyre and the new tyre");
+  }
+  if (kind === "repair") { rec.part = clip(e.part, 80) || bad("Enter what was repaired"); rec.place = clip(e.place, 80); }
+  if (kind === "fuel") { rec.litres = num(e.litres) || bad("Enter the litres"); rec.amountUgx = Math.round(num(e.amountUgx)); rec.station = clip(e.station, 80); rec.odometerKm = Math.round(num(e.odometerKm)); }
+  if (kind === "other" && !rec.note) bad("Write what you are doing");
+  return rec;
+}
+export async function handleLog(kv, { method, body, ip }) {
+  if (method !== "POST") return { status: 405, body: { error: "method" } };
+  const gone = { status: 403, body: { error: "This link no longer works. Ask the office for a new one.", gone: true } };
+  const k = String((body && body.k) || ""), op = body && body.op;
+  const first = (await loadBook(kv)).book;
+  const got = await kv.get("loglinks"), all = got ? JSON.parse(got.text) : {};
+  const me = first && logDriver(first, all, k);
+  if (!me) return gone;
+  if (op === "open") return { status: 200, body: logState(first, me) };
+  if (!["add", "move", "remove"].includes(op)) return { status: 400, body: { error: "unknown" } };
+  const e = body.entry || {}, photos = {};
+  if (op === "add") {
+    if (!/^[a-z0-9]{10,40}$/.test(String(e.cid || ""))) return { status: 400, body: { error: "Try again" } };
+    for (const [n, v] of Object.entries(e.photos || {}).slice(0, 3)) {
+      if (!v) continue;
+      if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(v)) || v.length > 3e6) return { status: 400, body: { error: "That photo could not be used. Take it again." } };
+      photos[clip(n, 12)] = v;
+    }
+  }
+  let out = null;
+  try {
+    await updateBook(kv, async (book) => {
+      const who = logDriver(book, all, k);
+      if (!who) { out = gone; return { write: false }; }
+      if (!Array.isArray(book.dayLogs)) book.dayLogs = [];
+      const m = meta(book), id = op === "add" ? "dl-" + e.cid : String(body.id || "");
+      const old = book.dayLogs.find((x) => x.id === id && x.driverId === who.drv.id);
+      const same = () => { out = { status: 200, body: logState(book, who) }; return { write: false }; };
+      if (op === "add") {
+        if (old || (m.del.dayLogs || {})[id]) return same(); // sent twice on a weak signal
+        const rec = buildLog(book, who, e, { ...photos });
+        await liftMedia(kv, rec.photos);
+        const s = bump(book);
+        book.dayLogs.unshift({ ...rec, _u: now(), _s: s });
+        const t = who.truck;
+        if (rec.odometerKm > (t.odometerKm || 0)) { t.odometerKm = rec.odometerKm; t._u = now(); t._s = s; }
+      } else if (!old) return same();
+      else if (op === "move") {
+        if (old.kind !== "stop" || old.closedAt) return same();
+        old.closedAt = new Date(Math.min(now(), Math.max(Date.parse(old.startAt), Date.parse(body.at) || now()))).toISOString();
+        old._u = now(); old._s = bump(book);
+      } else {
+        if (old.date !== ugDay(now())) throw Object.assign(new Error("Only today's entries can be removed. Ask the office."), { status: 400 });
+        const s = bump(book);
+        book.dayLogs = book.dayLogs.filter((x) => x !== old);
+        (m.del.dayLogs = m.del.dayLogs || {})[id] = { at: now(), s };
+      }
+      out = { status: 200, body: logState(book, who), changed: true };
+      return { book };
+    });
+  } catch (err) { if (err.status === 400) return { status: 400, body: { error: err.message } }; throw err; }
+  if (out.changed) await pushNews(kv, (await loadBook(kv)).book, me.user ? me.user.id : null);
+  return { status: out.status, body: out.body };
 }

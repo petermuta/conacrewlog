@@ -1,8 +1,10 @@
-const CACHE = "conacrew-v263";
+const CACHE = "conacrew-v264";
 const SHELL = [
   "./index.html",
   "./app.html",
   "./daily.html",
+  "./log.html",
+  "./log.js",
   "./styles.css",
   "./store.js",
   "./app.js",
@@ -54,7 +56,7 @@ self.addEventListener("fetch", (event) => {
       .catch(() =>
         caches.match(req, { ignoreSearch: true }).then((hit) => {
           if (hit) return hit;
-          if (req.mode === "navigate") return caches.match("./app.html", { ignoreSearch: true });
+          if (req.mode === "navigate") return caches.match(/^\/log(\.html)?$/.test(url.pathname) ? "./log.html" : "./app.html", { ignoreSearch: true });
           return Response.error();
         })
       )
