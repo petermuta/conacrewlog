@@ -1226,7 +1226,7 @@ function viewTruckWork() {
   return `
     <div class="row"><h1>Fleet</h1></div>
     ${fleetTabs("trucks-work")}
-    <details class="card team-row td-new" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>New task</b><div class="muted">Send a job or a check to a driver</div></div></summary>
+    <details class="card team-row td-new" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>New task</b></div></summary>
     <form data-form="fleet-task" style="margin-top:12px">
       <div class="grid g2">
         <label class="lbl">Truck<select class="field" name="truckId" required>${trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.plate)} · ${esc(dname(t.assignedDriverId))}</option>`).join("")}</select></label>
@@ -1627,9 +1627,9 @@ function dlLinkBox(t, drv, url, name, ask, s) {
   if (!url) return `<div class="dy-link"><p class="muted">${DL_ERR ? esc(DL_ERR) + ". " : DL_KEYS ? "No link for " + esc(name) + " yet. " : "Getting " + esc(name) + "'s link…"}</p>${DL_ERR || DL_KEYS ? `<button type="button" class="btn btn-ghost btn-sm js-dlretry">Try again</button>` : ""}</div>`;
   return `<div class="dy-link"><a class="btn btn-whatsapp wide" href="${esc(dlWaUrl(ask, drv.phone))}" target="_blank" rel="noopener">Send ${esc(name)} his link</a>
     <details class="dy-menu" data-dlmenu="${esc(t.id)}" ${DL_MENU.has(t.id) ? "open" : ""}><summary>More for ${esc(name)}'s link</summary>
-      <button type="button" class="js-dlcopy" data-id="${esc(drv.id)}"><b>Copy the link</b><small>Paste it anywhere</small></button>
-      <a href="${esc(url)}" target="_blank" rel="noopener"><b>Open his page</b><small>See what he sees</small></a>
-      <button type="button" class="js-dlreset" data-id="${esc(drv.id)}" data-name="${esc(drv.name)}"><b>Make a new link</b><small>If his phone is lost. The old one stops working.</small></button></details></div>`;
+      <button type="button" class="js-dlcopy" data-id="${esc(drv.id)}"><b>Copy the link</b></button>
+      <a href="${esc(url)}" target="_blank" rel="noopener"><b>Open his page</b></a>
+      <button type="button" class="js-dlreset" data-id="${esc(drv.id)}" data-name="${esc(drv.name)}"><b>Make a new link</b></button></details></div>`;
 }
 const dlSeg = (on) => `<div class="seg" style="margin-top:14px"><a class="seg-btn ${on === "log" ? "on" : ""}" href="#trucks-daily">Daily log</a><a class="seg-btn ${on === "tyres" ? "on" : ""}" href="#trucks-tyres">Tyres</a></div>`;
 const dlAlerts = (list) => list.map((x) => `<div class="dy-alert"><div><b>Check this</b><p>${esc(x.alert)}</p><small>${esc(x.driverName)}, ${DayLog.dayName(x.date)} ${esc(x.time)}</small></div><button type="button" class="btn btn-ghost btn-sm js-dlok" data-id="${esc(x.id)}">Checked</button></div>`).join("");
@@ -1637,7 +1637,7 @@ function dlDriver(t) { const live = liveDrivers(); return live.find((x) => x.id 
 function dlStepPanel(t, truckId, tank) {
   const open = String(DL_STEP[truckId] || ""), k = open.split(":").pop(), info = t.id && open === t.id + ":" + k ? DayLog.stepInfo(t, k, tank) : null;
   if (!info) return "";
-  return `<div class="dy-info"><b>${{ rolling: "Rolling to pickup", pickup: "At pickup", loaded: "Loaded", delivered: "Delivered" }[k]}</b><dl>${info.rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${info.photo ? `<a href="${esc(info.photo)}" target="_blank" rel="noopener"><img src="${esc(info.photo)}" alt="Photo" /></a>` : ""}${info.gps ? `<a class="dy-map" href="https://www.google.com/maps?q=${info.gps.lat},${info.gps.lng}" target="_blank" rel="noopener">Where it was saved</a>` : ""}<div class="dy-foot"><p class="dy-tip">Tap the status again to close.</p>${DATA.viewingAs ? "" : `<button type="button" class="js-dldel" data-id="${esc(t.id)}">Remove trip</button>`}</div></div>`;
+  return `<div class="dy-info"><b>${{ rolling: "Rolling to pickup", pickup: "At pickup", loaded: "Loaded", delivered: "Delivered" }[k]}</b><dl>${info.rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${info.photo ? `<a href="${esc(info.photo)}" target="_blank" rel="noopener"><img src="${esc(info.photo)}" alt="Photo" /></a>` : ""}${info.gps ? `<a class="dy-map" href="https://www.google.com/maps?q=${info.gps.lat},${info.gps.lng}" target="_blank" rel="noopener">Where it was saved</a>` : ""}<div class="dy-foot">${DATA.viewingAs ? "" : `<button type="button" class="js-dldel" data-id="${esc(t.id)}">Remove trip</button>`}</div></div>`;
 }
 // the four statuses of the trip, always on the office page, filled in or not
 const DL_STEP = {}; // which status is open under each truck, kept while the page refreshes
@@ -1650,7 +1650,7 @@ function dlSteps(s, isToday, truckId, tank) {
   const tabs = trips.length > 1 ? `<div class="dy-tabs" role="group" aria-label="Trips on this day">${trips.map((x, i) => { const now = s.trip && x.id === s.trip.id; return `<button type="button" class="js-dltrip ${x.id === t.id ? "on" : ""}" data-truck="${esc(truckId)}" data-trip="${x.id === newest.id ? "" : esc(x.id)}" aria-pressed="${x.id === t.id}"><b>Trip ${i + 1}</b><small>${now ? "Now" : x.deliverAt ? DayLog.clock(x.deliverAt) + " ✓" : "Open"}</small></button>`; }).join("")}</div>` : "";
   const info = t.id ? DayLog.tripLine(t) : "";
   return `<div class="dy-trip">${tabs}<p class="muted">${live ? "Current trip" : trips.length > 1 ? "Trip " + (trips.indexOf(t) + 1) + " of " + trips.length : t.id ? "Last trip" : "Trip"}</p><b>${esc(head)}</b>${info ? `<p class="muted">${esc(info)}</p>` : ""}
-    <ol class="dy-steps">${[["rolling", "Rolling to pickup"], ["pickup", "At pickup"], ["loaded", "Loaded"], ["delivered", "Delivered"]].map(([k, l], i) => { const at = t[DayLog.AT[k]]; const me = t.id + ":" + k, inner = `<i>${at ? "✓" : i + 1}</i><span>${l}</span><b>${at ? DayLog.clock(at) : "–"}</b>`; return `<li class="${at ? "on" : ""} ${live && k === last ? "now" : ""} ${at && DL_STEP[truckId] === me ? "open" : ""}">${at ? `<button type="button" class="js-dlstep" data-truck="${esc(truckId)}" data-step="${esc(me)}" aria-expanded="${DL_STEP[truckId] === me}">${inner}</button>` : inner}</li>`; }).join("")}</ol>${dlStepPanel(t, truckId, tank) || (last ? `<p class="dy-tip">Tap a green status to see what the driver entered.</p>` : "")}</div>`;
+    <ol class="dy-steps">${[["rolling", "Rolling to pickup"], ["pickup", "At pickup"], ["loaded", "Loaded"], ["delivered", "Delivered"]].map(([k, l], i) => { const at = t[DayLog.AT[k]]; const me = t.id + ":" + k, inner = `<i>${at ? "✓" : i + 1}</i><span>${l}</span><b>${at ? DayLog.clock(at) : "–"}</b>`; return `<li class="${at ? "on" : ""} ${live && k === last ? "now" : ""} ${at && DL_STEP[truckId] === me ? "open" : ""}">${at ? `<button type="button" class="js-dlstep" data-truck="${esc(truckId)}" data-step="${esc(me)}" aria-expanded="${DL_STEP[truckId] === me}">${inner}</button>` : inner}</li>`; }).join("")}</ol>${dlStepPanel(t, truckId, tank)}</div>`;
 }
 // the office: every truck, live
 let DL_DAY = ""; // the day being looked at; opening the app again starts at today
@@ -1673,7 +1673,7 @@ function viewDaily() {
       ${isToday && !s.trip && !s.trips ? dlLatest(t.id, today) : ""}
       ${dlLinkBox(t, now, url, name, ask, s)}
       <div class="dy-nums"><div><span>Trips</span><b>${s.trips}</b></div><div><span>Km</span><b>${s.km || "–"}</b></div><div><span>Tonnes</span><b>${s.tonnes || "–"}</b></div><div><span>Fuel used</span><b>${s.usedL >= 1 ? DayLog.litres(s.usedL) : "–"}</b></div><div><span>Fuel left</span><b>${s.leftL !== null ? DayLog.litres(s.leftL) : "–"}</b></div><div><span>Stopped</span><b>${s.stopMs ? DayLog.span(s.stopMs) : "–"}</b></div></div>
-      ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}${isToday && s.leftL === null ? `<p class="muted dy-legs">${Number(t.tankL) ? "Fuel left shows after the driver fills to the top once, or when you set it." : "To see the fuel left, set the tank size."}</p>` : ""}${isToday ? `<button type="button" class="btn btn-ghost btn-sm js-dlfuel" data-id="${esc(t.id)}" style="margin-top:8px">Set fuel</button>` : ""}
+      ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}${isToday ? `<button type="button" class="btn btn-ghost btn-sm js-dlfuel" data-id="${esc(t.id)}" style="margin-top:8px">Set fuel</button>` : ""}
       ${dlAlerts(s.alerts)}
       ${s.open ? `<div class="dy-alert"><div><b>Stopped: ${esc(s.open.reason)}</b><p>${DayLog.span(Date.now() - Date.parse(s.open.startAt))} so far</p></div><button type="button" class="btn btn-ghost btn-sm js-dlmove" data-id="${esc(s.open.id)}">Mark as moving</button></div>` : ""}
       ${s.faults.map((x) => `<div class="dy-alert"><div><b>${esc(x.part)}</b><p>${esc(x.status)}, ${DayLog.span(Date.now() - Date.parse(x.startAt))} so far</p></div><button type="button" class="btn btn-ghost btn-sm js-dlfix" data-id="${esc(x.id)}">Update</button></div>`).join("")}
@@ -1683,7 +1683,7 @@ function viewDaily() {
       ${s.events.length ? `<a class="btn btn-whatsapp wide dy-share" href="${esc(dlWaUrl(DayLog.report(t.plate, drv ? drv.name : "", day, { ...s, events: s.events.filter((e) => e.t) }, dlLink)))}" target="_blank" rel="noopener">Share this day on WhatsApp</a>` : ""}</div>`;
   }).join("");
   return `<h1>Daily log</h1>${dlSeg("log")}<div class="dy-pick"><button type="button" class="btn btn-ghost" data-dldate="${shift(-1)}" aria-label="Day before">‹</button><b>${day === today ? "Today, " : ""}${DayLog.dayName(day)}</b><button type="button" class="btn btn-ghost" data-dldate="${shift(1)}" aria-label="Next day" ${day >= today ? "disabled" : ""}>›</button></div>
-    <p class="muted" style="margin-top:8px">Uganda time. Updates by itself. The small boxes show trips on each of the last 7 days.</p>${cards || `<div class="card item" style="margin-top:12px">No trucks yet</div>`}`;
+    <p class="muted" style="margin-top:8px">Uganda time</p>${cards || `<div class="card item" style="margin-top:12px">No trucks yet</div>`}`;
 }
 
 // ───────────── Tyres: every serial number on every truck, 12 wheels and 1 spare ─────────────
@@ -1705,8 +1705,8 @@ function viewTyres() {
     <div class="card item" style="margin-top:12px"><p class="muted" style="text-align:center">Front of the truck</p>
       <div class="ty-truck">${[0, 2].map((i) => `${w(P[i])}<i class="ty-axle front">Front ${i / 2 + 1}</i>${w(P[i + 1])}`).join("")}${[4, 8].map((i) => `${w(P[i])}${w(P[i + 1])}<i class="ty-axle">Rear ${i / 4}</i>${w(P[i + 2])}${w(P[i + 3])}`).join("")}</div>
       <div class="ty-spare"><span>Spare</span>${w(DayLog.SPARE)}</div>
-      <p class="muted" style="margin-top:10px">Tap a wheel to add or change it. Each box shows the last 4 characters and the km the tyre has run.</p></div>
-    <div class="card item" style="margin-top:12px"><b>On the truck now</b><div style="margin-top:6px">${P.filter(has).map((p) => { const s = get(p), n = tyKm(t, s); return row(`<span class="ty-no">${esc(DayLog.showSerial(s.serial))}</span>`, [p, s.brand, s.fittedOn ? "fitted " + DayLog.dayName(s.fittedOn) + " " + s.fittedOn.slice(0, 4) : "", n ? n.toLocaleString("en-UG") + " km run" : "", s.seenOn ? "last seen " + DayLog.dayName(s.seenOn) : ""].filter(Boolean).map(esc).join(" · ")); }).join("") || `<p class="muted">No serial numbers yet. Add them here, or ask the driver to use Tyre serials on his page. Once he submits one, only the office can change it.</p>`}</div></div>
+      </div>
+    <div class="card item" style="margin-top:12px"><b>On the truck now</b><div style="margin-top:6px">${P.filter(has).map((p) => { const s = get(p), n = tyKm(t, s); return row(`<span class="ty-no">${esc(DayLog.showSerial(s.serial))}</span>`, [p, s.brand, s.fittedOn ? "fitted " + DayLog.dayName(s.fittedOn) + " " + s.fittedOn.slice(0, 4) : "", n ? n.toLocaleString("en-UG") + " km run" : "", s.seenOn ? "last seen " + DayLog.dayName(s.seenOn) : ""].filter(Boolean).map(esc).join(" · ")); }).join("") || `<p class="muted">No serial numbers yet</p>`}</div></div>
     ${gone.length ? `<div class="card item" style="margin-top:12px"><b>Taken off</b><div style="margin-top:6px">${gone.map((h) => row(`<span class="ty-no">${esc(DayLog.showSerial(h.serial))}</span>`, [h.pos, h.why, "off " + DayLog.dayName(h.offOn), h.ran ? "lasted " + h.ran.toLocaleString("en-UG") + " km" : ""].filter(Boolean).map(esc).join(" · "))).join("")}</div></div>` : ""}`;
 }
 function openTyre(truckId, pos) {
@@ -1743,7 +1743,7 @@ function bindDaily() {
   });
   on(".js-dlfuel", (b) => {
     const t = (DATA.trucks || []).find((x) => x.id === b.dataset.id); if (!t) return;
-    openSheet({ title: "Fuel", sub: esc(t.plate), submit: "Save", body: `<p class="muted">Fuel is worked out from the km: 1 litre covers ${DayLog.rates(t).kmEmpty} km empty and ${DayLog.rates(t).kmLoaded} km loaded, plus 8% for idling and slow roads.</p><label class="lbl">Tank size (litres)<input class="field" name="tankL" inputmode="numeric" value="${esc(t.tankL || "")}" /></label><label class="lbl">Litres in the tank now, if you know<input class="field" name="litres" inputmode="numeric" /></label><div class="grid g2"><label class="lbl">Km on 1 litre, empty<input class="field" name="kmLEmpty" inputmode="decimal" value="${DayLog.rates(t).kmEmpty}" /></label><label class="lbl">Km on 1 litre, loaded<input class="field" name="kmLLoaded" inputmode="decimal" value="${DayLog.rates(t).kmLoaded}" /></label></div><p class="muted">The tank size is written on the tank or in the truck papers. After that, the litres are worked out from the km and the fuel bought.</p>`, onSubmit: (fd) => act("set_fuel", { truckId: t.id, ...fd }) });
+    openSheet({ title: "Fuel", sub: esc(t.plate), submit: "Save", body: `<p class="muted">Fuel is worked out from the km: 1 litre covers ${DayLog.rates(t).kmEmpty} km empty and ${DayLog.rates(t).kmLoaded} km loaded, plus 8% for idling and slow roads. The fuel left shows once the driver fills to the top, or when you set it here.</p><label class="lbl">Tank size (litres)<input class="field" name="tankL" inputmode="numeric" value="${esc(t.tankL || "")}" /></label><label class="lbl">Litres in the tank now, if you know<input class="field" name="litres" inputmode="numeric" /></label><div class="grid g2"><label class="lbl">Km on 1 litre, empty<input class="field" name="kmLEmpty" inputmode="decimal" value="${DayLog.rates(t).kmEmpty}" /></label><label class="lbl">Km on 1 litre, loaded<input class="field" name="kmLLoaded" inputmode="decimal" value="${DayLog.rates(t).kmLoaded}" /></label></div><p class="muted">The tank size is written on the tank or in the truck papers. After that, the litres are worked out from the km and the fuel bought.</p>`, onSubmit: (fd) => act("set_fuel", { truckId: t.id, ...fd }) });
   });
   on("[data-tytruck]", (b) => { sessionStorage.setItem("tyTruck", b.dataset.tytruck); stay(); });
   on("[data-typos]", (b) => { const t = (DATA.trucks || []).find((x) => x.id === sessionStorage.getItem("tyTruck")) || DATA.trucks[0]; openTyre(t.id, b.dataset.typos); });
@@ -2180,7 +2180,7 @@ function viewReports() {
     <h1>Fleet</h1>
     ${fleetTabs("trucks-issues")}
     <details class="card team-row" style="margin-top:12px">
-      <summary><div class="avatar">＋</div><div style="flex:1"><b>Add a repair</b><div class="muted">Mechanical problem not from an inspection</div></div></summary>
+      <summary><div class="avatar">＋</div><div style="flex:1"><b>Add a repair</b></div></summary>
       <form data-form="add-repair" style="margin-top:12px">
         <div class="grid g2">
           <label class="lbl">Truck<select class="field" name="truckId" required>${(DATA.trucks || []).map((t) => `<option value="${esc(t.id)}">${esc(t.plate)}</option>`).join("")}</select></label>
@@ -2450,7 +2450,7 @@ function viewCaneSell() {
   return `
     <h1>Cane</h1>
     ${caneTabs("cane-sell")}
-    <details class="card team-row ns-add" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>New sale to the mill</b><div class="muted">Tonnes, price and the costs of the sale</div></div></summary>
+    <details class="card team-row ns-add" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>New sale to the mill</b></div></summary>
       <form data-form="cane-sale" style="margin-top:12px">
       <p class="form-step">Sale to the mill</p>
       <div class="grid g2">
@@ -2567,7 +2567,7 @@ function viewField() {
     <div class="sum-strip"><span>${meta[1]} records <b>${rows.length}</b></span><span>Cost <b>${ugx(cost)}</b></span>${kind === "harvest" ? `<span>Picked <b>${kg} kg</b></span>` : ""}</div>
     ${(() => { const free = (DATA.disbursements || []).filter((f) => f.tag === "passion").reduce((a, f) => a + (f.usages || []).reduce((b, u) => b + unassignedOf(u), 0), 0), onHand = (DATA.disbursements || []).filter((f) => f.tag === "passion" && f.status !== "closed" && f.status !== "sent").reduce((a, f) => a + advLeft(f).left, 0);
       return `<p class="muted fl-avail">Float available: <b>${ugx(advAvailable("passion", true))}</b></p>`; })()}
-    <details class="card team-row ns-add" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>Log ${meta[1].toLowerCase()}</b><div class="muted">Block, date, cost and who did it</div></div></summary>
+    <details class="card team-row ns-add" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>Log ${meta[1].toLowerCase()}</b></div></summary>
       <form data-form="farm-work" style="margin-top:12px">
       <p class="eyebrow">${meta[1]}</p>
       <input type="hidden" name="kind" value="${kind}" />
@@ -2600,7 +2600,7 @@ function viewPassionSell() {
     <h1>Passion</h1>
     ${farmTabs("passion-sell")}
     <div class="sum-strip"><span>Can sell <b>${stock} kg</b></span><span>Sales this week <b>${ugx(DATA.kpis?.weekSales || 0)}</b></span></div>
-    <details class="card team-row ns-add" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>New sale</b><div class="muted">Buyer, kg and what was paid</div></div></summary>
+    <details class="card team-row ns-add" style="margin-top:12px"><summary><div class="avatar">＋</div><div style="flex:1"><b>New sale</b></div></summary>
       <form data-form="sale" style="margin-top:12px">
       <p class="form-step">New sale</p>
       <div class="grid g2">
@@ -3065,10 +3065,10 @@ function viewCapital() {
   const isAdmin = DATA.me.role === "admin";
   return `
     <h1>Capital</h1>
-    <p class="muted" style="margin-top:4px">Money you put into each business. Return = profit so far ÷ capital.</p>
+    <p class="muted" style="margin-top:4px">Return = profit so far ÷ capital</p>
     <div class="grid g2" style="margin-top:12px"><div class="card kpi steel"><span class="eyebrow">Capital put in</span><b>${ugx(tot.cap)}</b></div><div class="card kpi"><span class="eyebrow">Return so far</span><b class="${tot.profit < 0 ? "neg" : "pos"}">${tot.cap ? Math.round((tot.profit / tot.cap) * 100) + "%" : "—"}</b></div></div>
     ${rows.length ? `<div class="card biz-table" style="margin-top:12px"><table><thead><tr><th>Business</th><th style="text-align:right">Put in</th><th style="text-align:right">Profit</th><th style="text-align:right">Return</th></tr></thead><tbody>${rows.map((x) => `<tr><td><b>${x.n}</b></td><td class="num">${Number(x.cap).toLocaleString("en-UG")}</td><td class="num ${x.profit < 0 ? "neg" : "pos"}">${x.profit < 0 ? "−" : ""}${Math.abs(x.profit).toLocaleString("en-UG")}</td><td class="num"><b class="${x.roi < 0 ? "neg" : ""}">${x.roi == null ? "—" : (x.roi < 0 ? "−" + Math.abs(x.roi) : x.roi) + "%"}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
-    ${isAdmin ? `<details class="card team-row add" style="margin-top:12px" ${list.length ? "" : "open"}><summary><div class="avatar">＋</div><div style="flex:1"><b>Add capital</b><div class="muted">Money sent in, or a truck / equipment brought in</div></div></summary>
+    ${isAdmin ? `<details class="card team-row add" style="margin-top:12px" ${list.length ? "" : "open"}><summary><div class="avatar">＋</div><div style="flex:1"><b>Add capital</b></div></summary>
       <form data-form="capital" style="margin-top:12px"><div class="grid g2">
         <label class="lbl">Amount (UGX)<input class="field" name="amountUgx" inputmode="numeric" required /></label>
         <label class="lbl">Business<select class="field" name="tag"><option value="trucking">Fleet</option><option value="sugarcane">Cane</option><option value="passion">Passion</option><option value="overhead">General (whole company)</option></select></label>
@@ -3653,7 +3653,7 @@ function calPanel(book, st) {
     ${b.money.length ? `<div class="cal-sec"><b class="cal-sec-h">Money · in ${ugx(inn)} · out ${ugx(out)}</b>${b.money.map((c) => `<a class="do-money" href="#money-tx"><span><b>${esc(c.note || catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Spending"))}</b><small>${esc(catLabel(c.tag, c.category) || "")}${c.payeeName ? " · " + esc(c.payeeName) : ""}</small></span><b class="${c.direction === "in" ? "pos" : "neg"}">${c.direction === "in" ? "+" : "−"}${ugx(c.amountUgx)}</b></a>`).join("")}</div>` : ""}
     ${!groups.length && !b.money.length ? `<p class="muted cal-empty">${k < st.today ? "Nothing was recorded on this day." : "Nothing planned yet."}</p>` : ""}
     ${adds.length ? `<div class="cal-adds">${adds.map(([h, t]) => h === "expense" ? `<button type="button" class="btn btn-ghost js-calexp" data-day="${k}">${t}</button>` : h === "money-in" ? `<button type="button" class="btn btn-ghost js-calmoney" data-day="${k}">${t}</button>` : `<a class="btn btn-ghost js-caladd" data-day="${k}" href="${h}">${t}</a>`).join("")}</div>` : ""}
-    <p class="muted cal-note">Looking only: opening a day doesn't change any totals.</p>`;
+    `;
 }
 function calBody() {
   const book = calBook(), st = calState();
@@ -4738,7 +4738,7 @@ function viewTax() {
     <form data-form="set-efris" class="tax-fix" data-ref="${c.useId ? "use" : "cash"}" data-id="${esc(c.useId || c.id)}" data-float="${esc(c.floatId || "")}"><input class="field" name="efrisNo" inputmode="numeric" placeholder="EFRIS FDN" required autocomplete="off" /><input class="field" name="supplierTin" inputmode="numeric" placeholder="Supplier TIN" autocomplete="off" /><button class="btn btn-primary btn-sm">Add</button></form></div>`;
   return `
     <h1>Money · Tax</h1>
-    ${!ti.tin ? `<div class="card item tax-setup flash"><b>Add the company TIN</b><span class="muted">Needed on every EFRIS invoice</span><a class="btn btn-primary btn-sm" href="#taxSettings" onclick="document.getElementById('taxSettings').open=true">Add TIN</a></div>` : ""}
+    ${!ti.tin ? `<div class="card item tax-setup flash"><b>Add the company TIN</b><a class="btn btn-primary btn-sm" href="#taxSettings" onclick="document.getElementById('taxSettings').open=true">Add TIN</a></div>` : ""}
     <div class="flow-filters"><select class="field js-taxm" aria-label="Month">${months.map((m) => `<option value="${m}" ${m === ym ? "selected" : ""}>${mName(m)}</option>`).join("")}</select>
       <button type="button" class="btn btn-ghost js-taxcsv">⬇ CSV for accountant</button></div>
     <p class="muted tax-sub">${esc(ti.company)}${ti.tin ? " · TIN " + esc(ti.tin) : ""} · ${esc(bizNames)}${ti.vat ? ` · VAT ${ti.vatRate}% ${ti.inclusive ? "inside prices" : "on top of prices"}` : " · not VAT registered"}</p>
@@ -5005,7 +5005,7 @@ function pushBanner() {
   if (dismissed) return "";
   if (isIos() && !inHomeScreenApp()) return "";
   if (!pushSupported() || Notification.permission !== "default") return "";
-  return `<div class="card item push-card"><div><b>🔔 Notifications</b><div class="muted">Get new items on this phone, even with the app closed.</div></div><div class="push-btns"><button type="button" class="btn btn-primary btn-sm js-push-on">Turn on</button><button type="button" class="btn btn-ghost btn-sm js-push-later">Later</button></div></div>`;
+  return `<div class="card item push-card"><div><b>🔔 Notifications</b></div><div class="push-btns"><button type="button" class="btn btn-primary btn-sm js-push-on">Turn on</button><button type="button" class="btn btn-ghost btn-sm js-push-later">Later</button></div></div>`;
 }
 async function signOut() {
   try {
@@ -5139,7 +5139,7 @@ function viewTeam() {
       ${trusted.filter((d) => d.id !== myDev).map((d) => `<div class="pay-line"><div><b>${esc(d.label)}</b><div class="muted">Trusted ${whenShort(d.addedAt)}</div></div><button type="button" class="btn btn-ghost btn-sm" data-act="untrust_device" data-device="${esc(d.id)}">Remove</button></div>`).join("")}
     </div>` : ""}
     ${isMain ? `<div id="backupBox" style="margin-top:12px"></div><div id="blocksBox"></div>` : ""}
-    ${isMain ? `<div class="card item app-card" style="margin-top:12px"><div class="row keep" style="align-items:center"><div><b>📱 Android app</b><div class="muted">For the team's Android phones</div></div><div style="display:flex;gap:6px"><button type="button" class="btn btn-ghost btn-sm js-copylink" data-link="https://github.com/petermuta/conacrewlog/releases/latest/download/conacrew.apk">Copy</button><a class="btn btn-whatsapp btn-sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Conacrew app for Android: open this link on your phone, download, then open the file to install. https://github.com/petermuta/conacrewlog/releases/latest/download/conacrew.apk")}">Share</a></div></div></div>` : ""}
+    ${isMain ? `<div class="card item app-card" style="margin-top:12px"><div class="row keep" style="align-items:center"><div><b>📱 Android app</b></div><div style="display:flex;gap:6px"><button type="button" class="btn btn-ghost btn-sm js-copylink" data-link="https://github.com/petermuta/conacrewlog/releases/latest/download/conacrew.apk">Copy</button><a class="btn btn-whatsapp btn-sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Conacrew app for Android: open this link on your phone, download, then open the file to install. https://github.com/petermuta/conacrewlog/releases/latest/download/conacrew.apk")}">Share</a></div></div></div>` : ""}
     ${payInfoCard().replace("<summary>Where clients pay</summary>", "<summary><b>Where clients pay</b></summary>").replace('style="margin-top:10px"', 'style="margin-top:12px"')}
     <div class="grid g3" style="margin-top:14px">
       <div class="card kpi"><span class="eyebrow">People</span><b>${users.length}</b></div>
@@ -5417,7 +5417,7 @@ function workerCard(kind, person, src) {
       <div><span>YTD</span><b>${ugx(o.sums.ytd)}</b></div>
     </div>
     <details class="card team-row pay-now" style="margin-top:12px">
-      <summary><div class="avatar">＋</div><div style="flex:1"><b>Pay ${esc(String(person.name || "").split(" ")[0])}</b><div class="muted">Any amount, no trip needed</div></div></summary>
+      <summary><div class="avatar">＋</div><div style="flex:1"><b>Pay ${esc(String(person.name || "").split(" ")[0])}</b></div></summary>
       <form data-form="pay-worker" class="pay-form" style="margin-top:12px">
         <input type="hidden" name="kind" value="extra" /><input type="hidden" name="who" value="${kind}" /><input type="hidden" name="personId" value="${esc(person.id)}" />
         <div class="grid g2">
