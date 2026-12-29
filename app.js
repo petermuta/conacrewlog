@@ -1584,13 +1584,21 @@ function dayLogHint() {
   const s = dlDay("", DATA.me.driverId, ugandaDay());
   return s.events.length ? s.state[1] + " · " + s.trips + (s.trips === 1 ? " trip" : " trips") + " today" : "Not started yet";
 }
-function dlLines(s) {
+function dlLines(events) {
   const seen = new Set();
-  return s.events.map((e) => {
-    const x = e.rec, top = !x.auto && !seen.has(x.id); seen.add(x.id);
+  return events.map((e) => {
+    const x = e.rec, top = !!x.id && !seen.has(x.id); seen.add(x.id);
     return `<div class="dy-line"><time>${e.t ? DayLog.clock(e.t) : "Fuel"}</time><div class="dy-ev ${e.icon}"><b>${esc(e.title)}</b>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}${e.gps ? `<a class="dy-map" href="https://www.google.com/maps?q=${e.gps.lat},${e.gps.lng}" target="_blank" rel="noopener">Where it was saved</a>` : ""}${e.photos.length ? `<div class="dy-ph">${e.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(p)}" alt="Photo" /></a>`).join("")}</div>` : ""}</div>
       <div class="dy-acts">${top && !DATA.viewingAs ? `<button type="button" class="js-dldel" data-id="${esc(x.id)}" aria-label="Remove this entry">✕</button>` : ""}</div></div>`;
   }).join("");
+}
+// stops, fuel, tyres, repairs and notes: one line that opens. The trip steps are not repeated here, they open from the green statuses.
+function dlOthers(s, truckId) {
+  const list = s.events.filter((e) => !DayLog.isTrip(e.rec)); if (!list.length) return "";
+  const n = {}, seen = new Set(), word = { stop: ["stop", "stops"], fault: ["breakdown", "breakdowns"], repair: ["repair", "repairs"], tyre: ["tyre job", "tyre jobs"], check: ["tyre check", "tyre checks"], fuel: ["fuel", "fuel"], start: ["day start", "day start"], end: ["day end", "day end"], trip: ["older trip entry", "older trip entries"], other: ["note", "notes"] };
+  list.forEach((e) => { const k = e.rec.id ? e.rec.kind : "fuel"; if (e.rec.id && seen.has(e.rec.id)) return; seen.add(e.rec.id); const w = word[k] ? k : "other"; n[w] = (n[w] || 0) + 1; });
+  const busy = Object.entries(n).filter(([k]) => !["start", "end"].includes(k)), say = (busy.length ? busy : Object.entries(n)).map(([k, c]) => (["start", "end"].includes(k) ? word[k][0] : c + " " + word[k][c === 1 ? 0 : 1])).join(", "), id = "o:" + truckId;
+  return `<details class="dy-menu dy-more" data-dlmenu="${esc(id)}" ${DL_MENU.has(id) ? "open" : ""}><summary><span>Other entries</span><small>${esc(say)}</small></summary><div class="dy-list">${dlLines(list)}</div></details>`;
 }
 // the driver's page in the app is the same page his WhatsApp link opens
 function viewDriveDay() {
@@ -1629,16 +1637,20 @@ function dlDriver(t) { const live = liveDrivers(); return live.find((x) => x.id 
 function dlStepPanel(t, truckId, tank) {
   const open = String(DL_STEP[truckId] || ""), k = open.split(":").pop(), info = t.id && open === t.id + ":" + k ? DayLog.stepInfo(t, k, tank) : null;
   if (!info) return "";
-  return `<div class="dy-info"><b>${{ rolling: "Rolling to pickup", pickup: "At pickup", loaded: "Loaded", delivered: "Delivered" }[k]}</b><dl>${info.rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${info.photo ? `<a href="${esc(info.photo)}" target="_blank" rel="noopener"><img src="${esc(info.photo)}" alt="Photo" /></a>` : ""}${info.gps ? `<a class="dy-map" href="https://www.google.com/maps?q=${info.gps.lat},${info.gps.lng}" target="_blank" rel="noopener">Where it was saved</a>` : ""}<p class="dy-tip">Tap the status again to close.</p></div>`;
+  return `<div class="dy-info"><b>${{ rolling: "Rolling to pickup", pickup: "At pickup", loaded: "Loaded", delivered: "Delivered" }[k]}</b><dl>${info.rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${info.photo ? `<a href="${esc(info.photo)}" target="_blank" rel="noopener"><img src="${esc(info.photo)}" alt="Photo" /></a>` : ""}${info.gps ? `<a class="dy-map" href="https://www.google.com/maps?q=${info.gps.lat},${info.gps.lng}" target="_blank" rel="noopener">Where it was saved</a>` : ""}<div class="dy-foot"><p class="dy-tip">Tap the status again to close.</p>${DATA.viewingAs ? "" : `<button type="button" class="js-dldel" data-id="${esc(t.id)}">Remove trip</button>`}</div></div>`;
 }
 // the four statuses of the trip, always on the office page, filled in or not
 const DL_STEP = {}; // which status is open under each truck, kept while the page refreshes
+const DL_TRIP = {}; // which trip is shown under each truck when there is more than one; empty = the newest
 function dlSteps(s, isToday, truckId, tank) {
-  const trips = s.list.filter(DayLog.isTrip).sort((a, b) => String(b.at).localeCompare(String(a.at))), t = s.trip || trips[0] || {}, name = t.pickup || t.goTo || "pickup";
-  const head = s.trip ? { rolling: "Rolling to " + name, pickup: "At " + name, loaded: "Loaded" + (t.cargo ? " with " + t.cargo : "") + ", on the way" }[t.status] : t.id ? (t.deliverAt ? "Delivered at " + t.to : "Trip not finished") : isToday ? "No trip started yet" : "No trip on this day";
+  const begun = (x) => String(x[DayLog.AT[DayLog.STEPS.find((k) => x[DayLog.AT[k]])]] || x.at);
+  const trips = s.list.filter(DayLog.isTrip).sort((a, b) => begun(a).localeCompare(begun(b))), newest = s.trip || trips[trips.length - 1] || {}, t = trips.find((x) => x.id === DL_TRIP[truckId]) || newest, live = !!s.trip && t.id === s.trip.id, name = t.pickup || t.goTo || "pickup";
+  const head = live ? { rolling: "Rolling to " + name, pickup: "At " + name, loaded: "Loaded" + (t.cargo ? " with " + t.cargo : "") + ", on the way" }[t.status] : t.id ? (t.deliverAt ? "Delivered at " + t.to : "Trip not finished") : isToday ? "No trip started yet" : "No trip on this day";
   const last = DayLog.STEPS.filter((k) => t[DayLog.AT[k]]).pop();
-  return `<div class="dy-trip"><p class="muted">${s.trip ? "Current trip" : t.id ? "Last trip" : "Trip"}</p><b>${esc(head)}</b>
-    <ol class="dy-steps">${[["rolling", "Rolling to pickup"], ["pickup", "At pickup"], ["loaded", "Loaded"], ["delivered", "Delivered"]].map(([k, l], i) => { const at = t[DayLog.AT[k]]; const me = t.id + ":" + k, inner = `<i>${at ? "✓" : i + 1}</i><span>${l}</span><b>${at ? DayLog.clock(at) : "–"}</b>`; return `<li class="${at ? "on" : ""} ${s.trip && k === last ? "now" : ""} ${at && DL_STEP[truckId] === me ? "open" : ""}">${at ? `<button type="button" class="js-dlstep" data-truck="${esc(truckId)}" data-step="${esc(me)}" aria-expanded="${DL_STEP[truckId] === me}">${inner}</button>` : inner}</li>`; }).join("")}</ol>${dlStepPanel(t, truckId, tank) || (last ? `<p class="dy-tip">Tap a green status to see what the driver entered.</p>` : "")}</div>`;
+  const tabs = trips.length > 1 ? `<div class="dy-tabs" role="group" aria-label="Trips on this day">${trips.map((x, i) => { const now = s.trip && x.id === s.trip.id; return `<button type="button" class="js-dltrip ${x.id === t.id ? "on" : ""}" data-truck="${esc(truckId)}" data-trip="${x.id === newest.id ? "" : esc(x.id)}" aria-pressed="${x.id === t.id}"><b>Trip ${i + 1}</b><small>${now ? "Now" : x.deliverAt ? DayLog.clock(x.deliverAt) + " ✓" : "Open"}</small></button>`; }).join("")}</div>` : "";
+  const info = t.id ? DayLog.tripLine(t) : "";
+  return `<div class="dy-trip">${tabs}<p class="muted">${live ? "Current trip" : trips.length > 1 ? "Trip " + (trips.indexOf(t) + 1) + " of " + trips.length : t.id ? "Last trip" : "Trip"}</p><b>${esc(head)}</b>${info ? `<p class="muted">${esc(info)}</p>` : ""}
+    <ol class="dy-steps">${[["rolling", "Rolling to pickup"], ["pickup", "At pickup"], ["loaded", "Loaded"], ["delivered", "Delivered"]].map(([k, l], i) => { const at = t[DayLog.AT[k]]; const me = t.id + ":" + k, inner = `<i>${at ? "✓" : i + 1}</i><span>${l}</span><b>${at ? DayLog.clock(at) : "–"}</b>`; return `<li class="${at ? "on" : ""} ${live && k === last ? "now" : ""} ${at && DL_STEP[truckId] === me ? "open" : ""}">${at ? `<button type="button" class="js-dlstep" data-truck="${esc(truckId)}" data-step="${esc(me)}" aria-expanded="${DL_STEP[truckId] === me}">${inner}</button>` : inner}</li>`; }).join("")}</ol>${dlStepPanel(t, truckId, tank) || (last ? `<p class="dy-tip">Tap a green status to see what the driver entered.</p>` : "")}</div>`;
 }
 // the office: every truck, live
 let DL_DAY = ""; // the day being looked at; opening the app again starts at today
@@ -1661,12 +1673,12 @@ function viewDaily() {
       ${isToday && !s.trip && !s.trips ? dlLatest(t.id, today) : ""}
       ${dlLinkBox(t, now, url, name, ask, s)}
       <div class="dy-nums"><div><span>Trips</span><b>${s.trips}</b></div><div><span>Km</span><b>${s.km || "–"}</b></div><div><span>Tonnes</span><b>${s.tonnes || "–"}</b></div><div><span>Fuel used</span><b>${s.usedL >= 1 ? DayLog.litres(s.usedL) : "–"}</b></div><div><span>Fuel left</span><b>${s.leftL !== null ? DayLog.litres(s.leftL) : "–"}</b></div><div><span>Stopped</span><b>${s.stopMs ? DayLog.span(s.stopMs) : "–"}</b></div></div>
-      ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}${s.usedL >= 1 ? `<p class="muted dy-legs">Fuel is worked out from the km: 1 litre covers ${tank.rates.kmEmpty} km empty and ${tank.rates.kmLoaded} km loaded, plus 8% for idling and slow roads.</p>` : ""}${isToday && s.leftL === null ? `<p class="muted dy-legs">${Number(t.tankL) ? "Fuel left shows after the driver fills to the top once, or when you set it." : "To see the fuel left, set the tank size."}</p>` : ""}${isToday ? `<button type="button" class="btn btn-ghost btn-sm js-dlfuel" data-id="${esc(t.id)}" style="margin-top:8px">Set fuel</button>` : ""}
+      ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}${isToday && s.leftL === null ? `<p class="muted dy-legs">${Number(t.tankL) ? "Fuel left shows after the driver fills to the top once, or when you set it." : "To see the fuel left, set the tank size."}</p>` : ""}${isToday ? `<button type="button" class="btn btn-ghost btn-sm js-dlfuel" data-id="${esc(t.id)}" style="margin-top:8px">Set fuel</button>` : ""}
       ${dlAlerts(s.alerts)}
       ${s.open ? `<div class="dy-alert"><div><b>Stopped: ${esc(s.open.reason)}</b><p>${DayLog.span(Date.now() - Date.parse(s.open.startAt))} so far</p></div><button type="button" class="btn btn-ghost btn-sm js-dlmove" data-id="${esc(s.open.id)}">Mark as moving</button></div>` : ""}
       ${s.faults.map((x) => `<div class="dy-alert"><div><b>${esc(x.part)}</b><p>${esc(x.status)}, ${DayLog.span(Date.now() - Date.parse(x.startAt))} so far</p></div><button type="button" class="btn btn-ghost btn-sm js-dlfix" data-id="${esc(x.id)}">Update</button></div>`).join("")}
       ${isToday ? `<div class="dy-mech"><div><b>Mechanical</b><p class="muted">${s.faults.length ? s.faults.length + (s.faults.length === 1 ? " problem open" : " problems open") : "No problem reported"}</p></div><button type="button" class="btn btn-ghost btn-sm js-dlfault" data-id="${esc(t.id)}">Report a problem</button></div>` : ""}
-      ${s.events.length ? `<div class="dy-list">${dlLines(s)}</div>` : `<div class="dy-empty"><b>Nothing filled in${isToday ? " yet" : ""}</b>${isToday && now ? `<p class="muted">${esc(name)} opens his link and taps each step as it happens. It then shows here with the time, distance and photos.</p>` : ""}</div>`}
+      ${dlOthers(s, t.id)}
       <div class="dy-week" role="group" aria-label="Last 7 days">${week.map((w) => { const x = dlDay(t.id, "", w); return `<button type="button" class="dy-day ${x.trips ? "good" : x.events.length ? "bad" : ""} ${w === day ? "on" : ""}" data-dldate="${w}"><span>${DayLog.dayName(w).slice(0, 3)}</span><b>${x.trips || (x.events.length ? "0" : "–")}</b></button>`; }).join("")}</div>
       ${s.events.length ? `<a class="btn btn-whatsapp wide dy-share" href="${esc(dlWaUrl(DayLog.report(t.plate, drv ? drv.name : "", day, { ...s, events: s.events.filter((e) => e.t) }, dlLink)))}" target="_blank" rel="noopener">Share this day on WhatsApp</a>` : ""}</div>`;
   }).join("");
@@ -1716,7 +1728,7 @@ function bindDaily() {
   const on = (q, fn) => document.querySelectorAll(q).forEach((b) => { b.onclick = () => fn(b); });
   const stay = () => { const y = window.scrollY; route(); window.scrollTo(0, y); };
   if (/^#drive-day/.test(location.hash) && !DATA.viewingAs) openMyLog();
-  on("[data-dldate]", (b) => { DL_DAY = b.dataset.dldate >= ugandaDay() ? "" : b.dataset.dldate; stay(); });
+  on("[data-dldate]", (b) => { Object.keys(DL_TRIP).forEach((k) => delete DL_TRIP[k]); DL_DAY = b.dataset.dldate >= ugandaDay() ? "" : b.dataset.dldate; stay(); });
   on(".js-dlmove", (b) => act("close_day_log", { id: b.dataset.id }).catch(() => {}));
   on(".js-dlok", (b) => act("ok_day_alert", { id: b.dataset.id }).catch(() => {}));
   on(".js-dldel", async (b) => { const x = (DATA.dayLogs || []).find((r) => r.id === b.dataset.id) || {}; if (await askYes(DayLog.isTrip(x) ? "Remove this whole trip from the daily log?" : "Remove this entry from the daily log?")) act("delete_day_log", { id: b.dataset.id }).catch(() => {}); });
@@ -1731,12 +1743,13 @@ function bindDaily() {
   });
   on(".js-dlfuel", (b) => {
     const t = (DATA.trucks || []).find((x) => x.id === b.dataset.id); if (!t) return;
-    openSheet({ title: "Fuel", sub: esc(t.plate), submit: "Save", body: `<label class="lbl">Tank size (litres)<input class="field" name="tankL" inputmode="numeric" value="${esc(t.tankL || "")}" /></label><label class="lbl">Litres in the tank now, if you know<input class="field" name="litres" inputmode="numeric" /></label><div class="grid g2"><label class="lbl">Km on 1 litre, empty<input class="field" name="kmLEmpty" inputmode="decimal" value="${DayLog.rates(t).kmEmpty}" /></label><label class="lbl">Km on 1 litre, loaded<input class="field" name="kmLLoaded" inputmode="decimal" value="${DayLog.rates(t).kmLoaded}" /></label></div><p class="muted">The tank size is written on the tank or in the truck papers. After that, the litres are worked out from the km and the fuel bought.</p>`, onSubmit: (fd) => act("set_fuel", { truckId: t.id, ...fd }) });
+    openSheet({ title: "Fuel", sub: esc(t.plate), submit: "Save", body: `<p class="muted">Fuel is worked out from the km: 1 litre covers ${DayLog.rates(t).kmEmpty} km empty and ${DayLog.rates(t).kmLoaded} km loaded, plus 8% for idling and slow roads.</p><label class="lbl">Tank size (litres)<input class="field" name="tankL" inputmode="numeric" value="${esc(t.tankL || "")}" /></label><label class="lbl">Litres in the tank now, if you know<input class="field" name="litres" inputmode="numeric" /></label><div class="grid g2"><label class="lbl">Km on 1 litre, empty<input class="field" name="kmLEmpty" inputmode="decimal" value="${DayLog.rates(t).kmEmpty}" /></label><label class="lbl">Km on 1 litre, loaded<input class="field" name="kmLLoaded" inputmode="decimal" value="${DayLog.rates(t).kmLoaded}" /></label></div><p class="muted">The tank size is written on the tank or in the truck papers. After that, the litres are worked out from the km and the fuel bought.</p>`, onSubmit: (fd) => act("set_fuel", { truckId: t.id, ...fd }) });
   });
   on("[data-tytruck]", (b) => { sessionStorage.setItem("tyTruck", b.dataset.tytruck); stay(); });
   on("[data-typos]", (b) => { const t = (DATA.trucks || []).find((x) => x.id === sessionStorage.getItem("tyTruck")) || DATA.trucks[0]; openTyre(t.id, b.dataset.typos); });
   if (/^#trucks-daily/.test(location.hash) && DATA.me.role === "admin") loadLogLinks().catch(() => {});
   on(".js-dlstep", (b) => { const t = b.dataset.truck; DL_STEP[t] = DL_STEP[t] === b.dataset.step ? "" : b.dataset.step; stay(); });
+  on(".js-dltrip", (b) => { DL_TRIP[b.dataset.truck] = b.dataset.trip; DL_STEP[b.dataset.truck] = ""; stay(); });
   on(".js-dlretry", () => { DL_ASKED = 0; DL_ERR = ""; DL_KEYS = null; stay(); });
   document.querySelectorAll("[data-dlmenu]").forEach((d) => { d.ontoggle = () => (d.open ? DL_MENU.add(d.dataset.dlmenu) : DL_MENU.delete(d.dataset.dlmenu)); });
   on(".js-dlcopy", (b) => navigator.clipboard.writeText(dlDriverUrl(b.dataset.id)).then(() => toast("Link copied"), () => toast("Could not copy. Use the WhatsApp button.")));

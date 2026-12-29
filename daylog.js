@@ -392,6 +392,8 @@
     });
     return { by, days, left, km: last, rates: r };
   }
+  // one short line about a trip: what it carried and how far
+  const tripLine = (x) => { const L = legs(x), n = L.pickup + L.loaded; return join(x.cargo, x.tonnes ? x.tonnes + " t" : "", x.deliverAt && n ? km(n) : "", x.deliverAt && x.rollAt ? span(Date.parse(x.deliverAt) - Date.parse(x.rollAt)) : ""); };
   // everything the driver entered for one step, as label and value, for the tap-to-open panels
   function stepInfo(x, k, tank) {
     if (!isTrip(x) || !x[AT[k]]) return null;
@@ -432,5 +434,5 @@
     return ["*" + plate + (name ? " · " + name : "") + "*", dayName(d), "", "Trips: " + s.trips + (s.tonnes ? " (" + s.tonnes + " t)" : ""), "Distance: " + (s.km ? km(s.km) + (s.loadedKm ? ", " + km(s.loadedKm) + " loaded" : "") : "not filled in"), "Fuel: " + (s.usedL >= 1 ? "about " + litres(s.usedL) + " used" : "not known yet") + (s.leftL !== null && s.leftL !== undefined ? ", about " + litres(s.leftL) + " left" : ""), "Stopped: " + (s.stopMs ? span(s.stopMs) : "none"),
       ...s.faults.map((x) => "Problem: " + x.part + " (" + x.status.toLowerCase() + ")"), "", ...s.events.map((e) => "• " + clock(e.t) + " " + e.title + (e.detail ? " (" + e.detail + ")" : "")), ...(link ? ["", "Daily log: " + link] : [])].join("\n");
   }
-  globalThis.DayLog = { day, clock, span, km, num, dayName, REASONS, FUEL, FAULT_STATUS, TYRE_WHY, STEPS, POS, SPARE, norm, slot, tyreKm, showSerial, goodSerial, isTrip, AT, saveTyre, swapTyres, apply, addUpdate, events, count, stepInfo, dayOf, report, rates, fuelBook, litres, crow };
+  globalThis.DayLog = { day, clock, span, km, num, dayName, REASONS, FUEL, FAULT_STATUS, TYRE_WHY, STEPS, POS, SPARE, norm, slot, tyreKm, showSerial, goodSerial, isTrip, AT, saveTyre, swapTyres, apply, addUpdate, events, count, tripLine, stepInfo, dayOf, report, rates, fuelBook, litres, crow };
 })();
