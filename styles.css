@@ -1648,7 +1648,7 @@ a.mx-t { display: block; padding: 14px; color: inherit; text-decoration: none; }
 .dy-acts a, .dy-acts button { font: inherit; font-size: 13px; font-weight: 700; min-height: 36px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); text-decoration: none; cursor: pointer; }
 .dy-ph { display: flex; gap: 6px; margin-top: 6px; }
 .dy-ph img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
-.dy-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 4px; }
+.dy-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 4px; }
 .dy-nums div { background: var(--surface-2); border-radius: 12px; padding: 9px 8px; }
 .dy-nums span { display: block; font-size: 12px; color: var(--muted-c); }
 .dy-nums b { font-size: 17px; font-variant-numeric: tabular-nums; }
@@ -1687,3 +1687,8 @@ a.seg-btn { text-decoration: none; text-align: center; }
 .ty-spare { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; } .ty-spare .ty-w { width: 110px; }
 .ty-row { grid-template-columns: minmax(0, 1fr); }
 .ty-no { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .5px; }
+.dy-share { margin-top: 14px; display: flex; align-items: center; justify-content: center; min-height: 46px; }
+.dy-menu { margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.dy-menu summary { padding: 13px 14px; font-weight: 700; cursor: pointer; }
+.dy-menu a, .dy-menu button { display: block; width: 100%; box-sizing: border-box; font: inherit; text-align: left; padding: 11px 14px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-decoration: none; cursor: pointer; }
+.dy-menu b { display: block; font-size: 15px; } .dy-menu small { color: var(--muted-c); font-size: 13px; }

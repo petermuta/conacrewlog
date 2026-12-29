@@ -596,6 +596,7 @@ function truckForm(t) {
       <label class="lbl">Fuel loaded (L/100 km)<input class="field" name="loadedL100" inputmode="decimal" value="${v.loadedL100 || ""}" placeholder="${truckRates(v.hp ? v : { hp: 420 }).loaded}" /></label>
       <label class="lbl">Fuel empty (L/100 km)<input class="field" name="emptyL100" inputmode="decimal" value="${v.emptyL100 || ""}" placeholder="${truckRates(v.hp ? v : { hp: 420 }).empty}" /></label>
     </div>
+    <label class="lbl" style="margin-top:10px">Fuel tank size (litres)<input class="field" name="tankL" inputmode="numeric" value="${v.tankL || ""}" placeholder="Written on the tank, or in the truck papers" /></label>
     ${t ? `<label class="lbl" style="margin-top:10px">Status<select class="field" name="status">${[["idle", "Ready"], ["workshop", "In the workshop"], ["parked", "Parked"]].map(([k, l]) => `<option value="${k}" ${v.status === k ? "selected" : ""}>${l}</option>`).join("")}${["on_trip", "loading"].includes(v.status) ? `<option value="" selected>On a trip (set by the load)</option>` : ""}</select></label>` : ""}
     <button class="btn btn-primary wide" style="margin-top:12px">${t ? "Save truck" : "Add truck"}</button>
   </form>`;
@@ -1573,9 +1574,9 @@ function viewNewJob() {
 const dlLink = "https://conacrewlogs.com/daily";
 function dlWaUrl(text, phone) { return "https://wa.me/" + (phone ? waNumber(phone) : "") + "?text=" + encodeURIComponent(text); }
 // one truck (or one driver) on one day; fuel saved on the app's Fuel page joins in so nobody types it twice
-function dlDay(truckId, driverId, day) {
+function dlDay(truckId, driverId, day, tank) {
   const same = (x) => (truckId ? x.truckId === truckId : x.driverId === driverId);
-  const s = DayLog.dayOf((DATA.dayLogs || []).filter(same), day);
+  const s = DayLog.dayOf((DATA.dayLogs || []).filter(same), day, Date.now(), tank);
   (DATA.fuelLogs || []).filter((f) => same(f) && f.date === day).forEach((f) => s.events.push({ rec: { id: "", auto: true }, t: null, icon: "fuel", title: "Fuel: " + (f.litres ? f.litres + " L" : ugx(f.amountUgx)), detail: [f.litres && f.amountUgx ? ugx(f.amountUgx) : "", f.station].filter(Boolean).join(" · "), photos: f.photo ? [f.photo] : [] }));
   return s;
 }
@@ -1603,6 +1604,7 @@ async function openMyLog() {
 }
 // each driver's own link: opens the fill-in page with no sign-in
 let DL_KEYS = null, DL_ASKED = 0;
+const DL_MENU = new Set(); // which "link" menus are open, kept while the page refreshes
 const dlDriverUrl = (id) => (DL_KEYS && DL_KEYS[id] ? "https://conacrewlogs.com/log#" + DL_KEYS[id] : "");
 async function loadLogLinks(reset) {
   if (!reset && (DL_KEYS || Date.now() - DL_ASKED < 20000)) return;
@@ -1620,19 +1622,24 @@ function viewDaily() {
   const shift = (n) => { const x = new Date(day + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const week = Array.from({ length: 7 }, (_, i) => shift(i - 6));
   const cards = (DATA.trucks || []).map((t) => {
-    const s = dlDay(t.id, "", day), now = dlDriver(t), did = (s.list.find((x) => x.driverId) || {}).driverId, drv = (did && (DATA.drivers || []).find((x) => x.id === did)) || now;
+    const tank = DayLog.fuelBook(DATA, t), s = dlDay(t.id, "", day, tank), now = dlDriver(t), did = (s.list.find((x) => x.driverId) || {}).driverId, drv = (did && (DATA.drivers || []).find((x) => x.id === did)) || now;
     const url = now && dlDriverUrl(now.id), name = (now && now.name || "").split(" ")[0], isToday = day === today;
     const ask = `Hello ${name}, this is your daily log link for ${t.plate}. Open it every day and tap each thing as you do it: start rolling, arrived, loaded, delivered, stops and problems. No sign-in needed. Keep it to yourself: ${url || dlLink}`;
     const legs = [s.pickupKm ? DayLog.km(s.pickupKm) + " to pickups" : "", s.loadedKm ? DayLog.km(s.loadedKm) + " loaded" : ""].filter(Boolean).join(" · ");
     return `<div class="card item" style="margin-top:12px"><div class="row keep" style="align-items:center"><div><b>${esc(t.plate)}</b><p class="muted">${esc(drv ? drv.name : "No driver")}</p></div><span class="dy-state ${s.state[0]}">${esc(s.state[1])}</span></div>
-      <div class="dy-nums"><div><span>Trips</span><b>${s.trips}</b></div><div><span>Km</span><b>${s.km || "–"}</b></div><div><span>Tonnes</span><b>${s.tonnes || "–"}</b></div><div><span>Stopped</span><b>${s.stopMs ? DayLog.span(s.stopMs) : "–"}</b></div></div>
-      ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}
+      <div class="dy-nums"><div><span>Trips</span><b>${s.trips}</b></div><div><span>Km</span><b>${s.km || "–"}</b></div><div><span>Tonnes</span><b>${s.tonnes || "–"}</b></div><div><span>Fuel used</span><b>${s.usedL >= 1 ? DayLog.litres(s.usedL) : "–"}</b></div><div><span>Fuel left</span><b>${s.leftL !== null ? DayLog.litres(s.leftL) : "–"}</b></div><div><span>Stopped</span><b>${s.stopMs ? DayLog.span(s.stopMs) : "–"}</b></div></div>
+      ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}${s.usedL >= 1 ? `<p class="muted dy-legs">Fuel is worked out from the km: 1 litre covers ${tank.rates.kmEmpty} km empty and ${tank.rates.kmLoaded} km loaded.</p>` : ""}${isToday && s.leftL === null ? `<p class="muted dy-legs">${Number(t.tankL) ? "Fuel left shows after the driver fills to the top once, or when you set it." : "To see the fuel left, set the tank size."}</p>` : ""}${isToday ? `<button type="button" class="btn btn-ghost btn-sm js-dlfuel" data-id="${esc(t.id)}" style="margin-top:8px">Set fuel</button>` : ""}
       ${dlAlerts(s.alerts)}
       ${s.open ? `<div class="dy-alert"><div><b>Stopped: ${esc(s.open.reason)}</b><p>${DayLog.span(Date.now() - Date.parse(s.open.startAt))} so far</p></div><button type="button" class="btn btn-ghost btn-sm js-dlmove" data-id="${esc(s.open.id)}">Mark as moving</button></div>` : ""}
       ${s.faults.map((x) => `<div class="dy-alert"><div><b>${esc(x.part)}</b><p>${esc(x.status)}, ${DayLog.span(Date.now() - Date.parse(x.startAt))} so far</p></div><button type="button" class="btn btn-ghost btn-sm js-dlfix" data-id="${esc(x.id)}">Update</button></div>`).join("")}
       ${s.events.length ? `<div class="dy-list">${dlLines(s)}</div>` : `<div class="dy-empty"><b>Nothing filled in${isToday ? " yet" : ""}</b>${isToday && now ? `<p class="muted">${esc(name)} opens his link and taps each step as it happens. It then shows here with the time, distance and photos.</p>` : ""}</div>`}
       <div class="dy-week" role="group" aria-label="Last 7 days">${week.map((w) => { const x = dlDay(t.id, "", w); return `<button type="button" class="dy-day ${x.trips ? "good" : x.events.length ? "bad" : ""} ${w === day ? "on" : ""}" data-dldate="${w}"><span>${DayLog.dayName(w).slice(0, 3)}</span><b>${x.trips || (x.events.length ? "0" : "–")}</b></button>`; }).join("")}</div>
-      <div class="dy-btns">${s.events.length ? `<a class="btn btn-whatsapp btn-sm" href="${esc(dlWaUrl(DayLog.report(t.plate, drv ? drv.name : "", day, { ...s, events: s.events.filter((e) => e.t) }, dlLink)))}" target="_blank" rel="noopener">Share on WhatsApp</a>` : ""}${isToday && url ? `${now.phone ? `<a class="btn ${s.events.length ? "btn-ghost" : "btn-whatsapp"} btn-sm" href="${esc(dlWaUrl(ask, now.phone))}" target="_blank" rel="noopener">Send ${esc(name)} his link</a>` : ""}<a class="btn btn-ghost btn-sm" href="${esc(url)}" target="_blank" rel="noopener">See his page</a><button type="button" class="btn btn-ghost btn-sm js-dlcopy" data-id="${esc(now.id)}">Copy link</button><button type="button" class="btn btn-ghost btn-sm js-dlreset" data-id="${esc(now.id)}" data-name="${esc(now.name)}">New link</button>` : ""}</div></div>`;
+      ${s.events.length ? `<a class="btn btn-whatsapp wide dy-share" href="${esc(dlWaUrl(DayLog.report(t.plate, drv ? drv.name : "", day, { ...s, events: s.events.filter((e) => e.t) }, dlLink)))}" target="_blank" rel="noopener">Share this day on WhatsApp</a>` : ""}
+      ${isToday && url ? `<details class="dy-menu" data-dlmenu="${esc(t.id)}" ${DL_MENU.has(t.id) || !s.events.length ? "open" : ""}><summary>${esc(name)}'s link</summary>
+        ${now.phone ? `<a href="${esc(dlWaUrl(ask, now.phone))}" target="_blank" rel="noopener"><b>Send it on WhatsApp</b><small>To ${esc(now.phone)}</small></a>` : ""}
+        <a href="${esc(url)}" target="_blank" rel="noopener"><b>Open his page</b><small>See what he sees</small></a>
+        <button type="button" class="js-dlcopy" data-id="${esc(now.id)}"><b>Copy the link</b><small>Paste it anywhere</small></button>
+        <button type="button" class="js-dlreset" data-id="${esc(now.id)}" data-name="${esc(now.name)}"><b>Make a new link</b><small>If his phone is lost. The old one stops working.</small></button></details>` : ""}</div>`;
   }).join("");
   return `<h1>Daily log</h1>${dlSeg("log")}<div class="dy-pick"><button type="button" class="btn btn-ghost" data-dldate="${shift(-1)}" aria-label="Day before">‹</button><b>${day === today ? "Today, " : ""}${DayLog.dayName(day)}</b><button type="button" class="btn btn-ghost" data-dldate="${shift(1)}" aria-label="Next day" ${day >= today ? "disabled" : ""}>›</button></div>
     <p class="muted" style="margin-top:8px">Uganda time. Updates by itself. The small boxes show trips on each of the last 7 days.</p>${cards || `<div class="card item" style="margin-top:12px">No trucks yet</div>`}`;
@@ -1688,9 +1695,14 @@ function bindDaily() {
     const x = (DATA.dayLogs || []).find((r) => r.id === b.dataset.id); if (!x) return;
     openSheet({ title: "Repair update", sub: esc(x.plate + " · " + x.part), body: `<label class="lbl">How is the repair going?<select class="field" name="status">${DayLog.FAULT_STATUS.map((v) => `<option ${v === x.status ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="lbl">Note<textarea class="field" name="note" rows="3"></textarea></label><label class="lbl">Cost (UGX), if any<input class="field" name="costUgx" inputmode="numeric" /></label><p class="muted">The cost shows in the log only. Add it under Money too.</p>`, onSubmit: (fd) => act("update_fault", { id: x.id, ...fd }) });
   });
+  on(".js-dlfuel", (b) => {
+    const t = (DATA.trucks || []).find((x) => x.id === b.dataset.id); if (!t) return;
+    openSheet({ title: "Fuel", sub: esc(t.plate), submit: "Save", body: `<label class="lbl">Tank size (litres)<input class="field" name="tankL" inputmode="numeric" value="${esc(t.tankL || "")}" /></label><label class="lbl">Litres in the tank now, if you know<input class="field" name="litres" inputmode="numeric" /></label><div class="grid g2"><label class="lbl">Km on 1 litre, empty<input class="field" name="kmLEmpty" inputmode="decimal" value="${DayLog.rates(t).kmEmpty}" /></label><label class="lbl">Km on 1 litre, loaded<input class="field" name="kmLLoaded" inputmode="decimal" value="${DayLog.rates(t).kmLoaded}" /></label></div><p class="muted">The tank size is written on the tank or in the truck papers. After that, the litres are worked out from the km and the fuel bought.</p>`, onSubmit: (fd) => act("set_fuel", { truckId: t.id, ...fd }) });
+  });
   on("[data-tytruck]", (b) => { sessionStorage.setItem("tyTruck", b.dataset.tytruck); stay(); });
   on("[data-typos]", (b) => { const t = (DATA.trucks || []).find((x) => x.id === sessionStorage.getItem("tyTruck")) || DATA.trucks[0]; openTyre(t.id, b.dataset.typos); });
   if (/^#trucks-daily/.test(location.hash) && DATA.me.role === "admin") loadLogLinks().catch(() => {});
+  document.querySelectorAll("[data-dlmenu]").forEach((d) => { d.ontoggle = () => (d.open ? DL_MENU.add(d.dataset.dlmenu) : DL_MENU.delete(d.dataset.dlmenu)); });
   on(".js-dlcopy", (b) => navigator.clipboard.writeText(dlDriverUrl(b.dataset.id)).then(() => toast("Link copied"), () => toast("Could not copy. Use the WhatsApp button.")));
   on(".js-dlreset", async (b) => { if (await askYes(`Make a new link for ${b.dataset.name}? The old link stops working.`)) loadLogLinks(b.dataset.id).then(() => toast("New link ready. Send it to the driver."), (e) => toast(e.message || "Could not make a new link")); });
   // faster office updates while someone is watching these pages
