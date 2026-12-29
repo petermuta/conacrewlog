@@ -9,7 +9,10 @@
   const useKey = () => { let k = ""; try { k = decodeURIComponent(location.hash.slice(1)); } catch (e) {} if (k && k !== box.k) box = { k, queue: [] }; box.queue = box.queue || []; save(); };
   useKey();
   let peek = "", form = null, msg = "", gone = "", here = null, tab = "trip", wheel = "", noPlace = false;
-  const inApp = () => { try { return !!localStorage.getItem("conacrew.user.v2"); } catch (e) { return false; } };
+  // whether this page may use the location yet: "ask" shows a button for it
+  let place = "";
+  const askPlace = async () => { try { const p = await navigator.permissions.query({ name: "geolocation" }), set = () => { const was = place; place = p.state === "prompt" ? "ask" : p.state === "denied" ? "off" : ""; if (was !== place && !form && !busyForm()) draw(); }; p.onchange = set; set(); } catch (e) {} };
+  const away = new Date().getTimezoneOffset() !== -180; // this phone is not on Uganda time
 
   // what the office has, plus what is still waiting on this phone
   function view() {
@@ -38,7 +41,7 @@
     const st = box.state, last = st.last || {}, s = v.s, t = s.trip || {};
     const inp = (l, n, a, val) => `<label class="lbl">${l}<input class="field" name="${n}" ${a || ""} value="${esc(val || "")}" /></label>`;
     const area = (l, n, a) => `<label class="lbl">${l}<textarea class="field" name="${n}" rows="3" ${a || ""}></textarea></label>`;
-    const num = 'inputmode="numeric"', time = (l) => inp(l || "Time", "time", 'type="time" required', L.clock());
+    const num = 'inputmode="numeric"', time = (l) => inp((l || "Time") + (away ? " (Uganda time)" : ""), "time", 'type="time" required', L.clock());
     const shot = (n, l) => `<label class="lbl">${l}<input class="field js-shot" type="file" accept="image/*" data-shot="${n}" /></label>`;
     const pick = (l, n, o, val) => `<label class="lbl">${l}<select class="field" name="${n}" required><option value="">Choose</option>${o.map((x) => { const [a, b] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(a)}" ${a === val ? "selected" : ""}>${esc(b)}</option>`; }).join("")}</select></label>`;
     const yn = (y, n) => [["yes", y], ["no", n]];
@@ -132,7 +135,7 @@
     const s = v.s, lastOf = {}; s.events.forEach((e) => { lastOf[e.rec.id] = e; });
     return `<section class="card item"><p class="lg-cap">Today so far</p><div class="lg-two three"><div><small>Trips</small><b>${s.trips}</b></div><div><small>Distance</small><b>${s.km ? L.km(s.km) : "–"}</b></div><div><small>Stopped</small><b>${s.stopMs ? L.span(s.stopMs) : "–"}</b></div></div>
       <div style="margin-top:10px">${s.events.map((e) => line(e, v, lastOf[e.rec.id])).join("") || `<p class="muted">Nothing filled in yet.</p>`}</div></section>
-      ${s.events.length ? `<a class="btn btn-whatsapp wide lg-wa" href="https://wa.me/?text=${encodeURIComponent(L.report(v.who.truck.plate, v.who.drv.name, L.day(), s, "https://conacrewlogs.com/daily"))}" target="_blank" rel="noopener">Send today's report on WhatsApp</a>` : ""}`;
+      ${s.events.length ? `<a class="btn btn-whatsapp wide lg-wa" href="https://wa.me/?text=${encodeURIComponent(L.report(v.who.truck.plate, v.who.drv.name, L.day(), s))}" target="_blank" rel="noopener">Send today's report on WhatsApp</a>` : ""}`;
   }
   function line(e, v, lastOf) {
     const x = e.rec, mine = (e.step || lastOf === e) && L.day(e.t) === L.day() && x.kind !== "check" && !(x.kind === "tyre" && x.job === "new");
@@ -155,11 +158,12 @@
       ${s.faults.map((x) => `<div class="lg-live"><div><b>${esc(x.part)}</b><small>${esc(x.status)}, since ${esc(L.dayName(L.day(x.startAt)))} ${L.clock(x.startAt)}</small></div><button type="button" data-form="update" data-id="${esc(x.id)}">Update</button></div>`).join("")}`;
     const body = tab === "report" ? reportTab(s) : tab === "tyres" ? rows([["tyre", "Change or fix a tyre", "New tyre, or a puncture repaired"]]) + tyresHtml(v) : tab === "today" ? todayTab(v) : tripTab(v);
     root.innerHTML = form ? `${head}${notes}${formHtml(v)}` : `${head}${notes}${live}${body}
-      <p class="lg-foot">The office sees what you submit, and your location if you allow it.${inApp() ? ` <a href="./app.html">Open the app</a>` : ""}</p>
+      <p class="lg-foot">The office sees what you submit, and where you submitted it.</p>${place ? `<p class="lg-foot">${place === "ask" ? `<button type="button" class="btn btn-ghost js-place">Allow location</button>` : "Location is off for this page. Turn it on in the phone settings, so the km are recorded."}</p>` : ""}
       <nav class="lg-nav" aria-label="Daily log">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ""}>${ICON[k]}<span>${l}</span>${k === "tyres" && left ? `<u aria-label="${left} not recorded">${left}</u>` : k === "report" && (s.open || s.faults.length) ? `<u class="dot"></u>` : ""}</button>`).join("")}</nav>`;
     root.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { tab = b.dataset.tab; msg = ""; wheel = ""; draw(); window.scrollTo(0, 0); }; });
     root.querySelectorAll("[data-form]").forEach((b) => { b.onclick = () => { form = { k: b.dataset.form, id: b.dataset.id }; msg = ""; here = locate(); draw(); window.scrollTo(0, 0); }; });
     const on = (q, fn) => root.querySelectorAll(q).forEach((b) => { b.onclick = () => fn(b); });
+    on(".js-place", async (b) => { b.disabled = true; const g = await locate(); place = g ? "" : noPlace ? "off" : "ask"; msg = g ? "Location is on. The km are recorded for you." : ""; draw(); });
     on(".js-close", () => { form = null; draw(); window.scrollTo(0, 0); });
     on(".js-drop", (b) => { box.queue = box.queue.filter((q) => q.body.at !== b.dataset.at); save(); draw(); });
     on("[data-peek]", (b) => { peek = peek === b.dataset.peek ? "" : b.dataset.peek; msg = ""; draw(); });
@@ -252,5 +256,6 @@
   setInterval(() => { if (!document.hidden) flush(); }, 20000);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
   if (box.state) draw();
+  askPlace();
   flush();
 })();

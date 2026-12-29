@@ -975,7 +975,8 @@ function logDriver(book, all, k) {
   if (!drv) return null;
   const user = (book.users || []).find((u) => u.driverId === drv.id);
   if (user && (user.active === false || user.lockedAt)) return null;
-  const truck = (book.trucks || []).find((t) => t.id === drv.assignedTruckId) || (book.trucks || []).find((t) => t.assignedDriverId === drv.id) || null;
+  // the same truck the office shows him under
+  const truck = (book.trucks || []).find((t) => t.assignedDriverId === drv.id) || (book.trucks || []).find((t) => t.id === drv.assignedTruckId) || null;
   return { drv, user, truck };
 }
 async function roadLeg(a, b) {

@@ -1641,8 +1641,14 @@ function dlSteps(s, isToday, truckId, tank) {
     <ol class="dy-steps">${[["rolling", "Rolling to pickup"], ["pickup", "At pickup"], ["loaded", "Loaded"], ["delivered", "Delivered"]].map(([k, l], i) => { const at = t[DayLog.AT[k]]; const me = t.id + ":" + k, inner = `<i>${at ? "✓" : i + 1}</i><span>${l}</span><b>${at ? DayLog.clock(at) : "–"}</b>`; return `<li class="${at ? "on" : ""} ${s.trip && k === last ? "now" : ""} ${at && DL_STEP[truckId] === me ? "open" : ""}">${at ? `<button type="button" class="js-dlstep" data-truck="${esc(truckId)}" data-step="${esc(me)}" aria-expanded="${DL_STEP[truckId] === me}">${inner}</button>` : inner}</li>`; }).join("")}</ol>${dlStepPanel(t, truckId, tank) || (last ? `<p class="dy-tip">Tap a green status to see what the driver entered.</p>` : "")}</div>`;
 }
 // the office: every truck, live
+let DL_DAY = ""; // the day being looked at; opening the app again starts at today
+// when today is still empty: the driver's newest entry on an earlier day, one tap away
+function dlLatest(truckId, today) {
+  const e = (DATA.dayLogs || []).filter((x) => x.truckId === truckId).flatMap((x) => DayLog.events(x)).filter((v) => v.t && DayLog.day(v.t) < today).sort((p, q) => q.t - p.t)[0];
+  return e ? `<button type="button" class="btn btn-ghost wide dy-latest" data-dldate="${DayLog.day(e.t)}">Last entry: ${esc(DayLog.dayName(DayLog.day(e.t)))}, ${DayLog.clock(e.t)}. ${esc(e.title)}</button>` : "";
+}
 function viewDaily() {
-  const today = ugandaDay(), pick = sessionStorage.getItem("dlDate") || today, day = pick > today ? today : pick;
+  const today = ugandaDay(), pick = DL_DAY || today, day = pick > today ? today : pick;
   const shift = (n) => { const x = new Date(day + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const week = Array.from({ length: 7 }, (_, i) => shift(i - 6));
   const cards = (DATA.trucks || []).map((t) => {
@@ -1652,6 +1658,7 @@ function viewDaily() {
     const legs = [s.pickupKm ? DayLog.km(s.pickupKm) + " to pickups" : "", s.loadedKm ? DayLog.km(s.loadedKm) + " loaded" : ""].filter(Boolean).join(" · ");
     return `<div class="card item" style="margin-top:12px"><div class="row keep" style="align-items:center"><div><b>${esc(t.plate)}</b><p class="muted">${esc(drv ? drv.name : "No driver")}</p></div><span class="dy-state ${s.state[0]}">${esc(s.state[1])}</span></div>
       ${dlSteps(s, isToday, t.id, tank)}
+      ${isToday && !s.trip && !s.trips ? dlLatest(t.id, today) : ""}
       ${dlLinkBox(t, now, url, name, ask, s)}
       <div class="dy-nums"><div><span>Trips</span><b>${s.trips}</b></div><div><span>Km</span><b>${s.km || "–"}</b></div><div><span>Tonnes</span><b>${s.tonnes || "–"}</b></div><div><span>Fuel used</span><b>${s.usedL >= 1 ? DayLog.litres(s.usedL) : "–"}</b></div><div><span>Fuel left</span><b>${s.leftL !== null ? DayLog.litres(s.leftL) : "–"}</b></div><div><span>Stopped</span><b>${s.stopMs ? DayLog.span(s.stopMs) : "–"}</b></div></div>
       ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}${s.usedL >= 1 ? `<p class="muted dy-legs">Fuel is worked out from the km: 1 litre covers ${tank.rates.kmEmpty} km empty and ${tank.rates.kmLoaded} km loaded, plus 8% for idling and slow roads.</p>` : ""}${isToday && s.leftL === null ? `<p class="muted dy-legs">${Number(t.tankL) ? "Fuel left shows after the driver fills to the top once, or when you set it." : "To see the fuel left, set the tank size."}</p>` : ""}${isToday ? `<button type="button" class="btn btn-ghost btn-sm js-dlfuel" data-id="${esc(t.id)}" style="margin-top:8px">Set fuel</button>` : ""}
@@ -1709,7 +1716,7 @@ function bindDaily() {
   const on = (q, fn) => document.querySelectorAll(q).forEach((b) => { b.onclick = () => fn(b); });
   const stay = () => { const y = window.scrollY; route(); window.scrollTo(0, y); };
   if (/^#drive-day/.test(location.hash) && !DATA.viewingAs) openMyLog();
-  on("[data-dldate]", (b) => { sessionStorage.setItem("dlDate", b.dataset.dldate >= ugandaDay() ? "" : b.dataset.dldate); stay(); });
+  on("[data-dldate]", (b) => { DL_DAY = b.dataset.dldate >= ugandaDay() ? "" : b.dataset.dldate; stay(); });
   on(".js-dlmove", (b) => act("close_day_log", { id: b.dataset.id }).catch(() => {}));
   on(".js-dlok", (b) => act("ok_day_alert", { id: b.dataset.id }).catch(() => {}));
   on(".js-dldel", async (b) => { const x = (DATA.dayLogs || []).find((r) => r.id === b.dataset.id) || {}; if (await askYes(DayLog.isTrip(x) ? "Remove this whole trip from the daily log?" : "Remove this entry from the daily log?")) act("delete_day_log", { id: b.dataset.id }).catch(() => {}); });
