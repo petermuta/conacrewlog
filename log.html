@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="Daily log" />
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./apple-touch-icon-w.png" />
-  <link rel="stylesheet" href="./styles.css?v=264" />
+  <link rel="stylesheet" href="./styles.css?v=265" />
   <style>
     body { background: #091726; min-height: 100vh; }
     #log { max-width: 560px; margin: 0 auto; padding: 18px 14px calc(40px + env(safe-area-inset-bottom)); }
@@ -21,11 +21,25 @@
     .lg-note { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-weight: 600; }
     .lg-note.ok { background: var(--good-soft); color: #5fe0a4; }
     .lg-note.wait { background: var(--bad-soft); color: #ffb3bf; }
+    .lg-hint { display: block; color: var(--muted-c); font-size: 13px; margin-top: 6px; }
+    .lg-wait { color: #ffb3bf !important; }
+    .lg-top { display: flex; justify-content: space-between; align-items: center; }
+    .lg-top button, .js-drop { font: inherit; min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+    .lg-trip { margin-top: 14px; border-left: 4px solid var(--brand); }
+    .lg-steps { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0; padding: 0; }
+    .lg-steps li { background: var(--surface-2); border-radius: 10px; padding: 8px 4px; text-align: center; }
+    .lg-steps li.on { background: var(--good-soft); }
+    .lg-steps span { display: block; font-size: 12px; color: var(--muted-c); }
+    .lg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lg-tiles .dy-tile { min-height: 54px; }
+    textarea.field { height: auto; padding-top: 10px; }
+    .lg-wa { margin-top: 12px; display: flex; align-items: center; justify-content: center; min-height: 48px; }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <main id="log"><p>Opening your daily log…</p></main>
-  <script src="./log.js?v=264"></script>
+  <script src="./daylog.js?v=265"></script>
+  <script src="./log.js?v=265"></script>
 </body>
 </html>
