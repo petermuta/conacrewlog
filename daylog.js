@@ -17,9 +17,24 @@
   // 12 wheels on 4 axles, plus the one spare carried on every load
   const POS = ["Front 1 left", "Front 1 right", "Front 2 left", "Front 2 right", "Rear 1 left outer", "Rear 1 left inner", "Rear 1 right inner", "Rear 1 right outer", "Rear 2 left outer", "Rear 2 left inner", "Rear 2 right inner", "Rear 2 right outer", "Spare"];
   const SPARE = "Spare";
+  // a trip made of steps; the driver may fill any step, in any order
+  const AT = { rolling: "rollAt", pickup: "pickupAt", loaded: "loadAt", delivered: "deliverAt" }, KM = { rolling: "rollKm", loaded: "loadKm", delivered: "deliverKm" };
+  const isTrip = (x) => x.kind === "trip" && (x.v === 2 || !!x.rollAt);
+  const done = (x) => STEPS.filter((s) => x[AT[s]]);
+  const firstAt = (x) => x[AT[done(x)[0]]];
 
   // ---------- tyres ----------
   const norm = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  // written the same way everywhere: capitals and numbers only, shown in groups of four
+  const showSerial = (s) => norm(s).replace(/(.{4})(?=.)/g, "$1 ");
+  function goodSerial(v) {
+    const n = norm(v);
+    if (!n) bad("Enter the serial number");
+    if (/^\d{2,5}R\d{2,3}$/.test(n)) bad("That looks like the tyre size, not the serial number. Look for the other number on the side of the tyre.");
+    if (n.length < 5) bad("That is too short for a serial number. Check it.");
+    if (n.length > 24) bad("That is too long for a serial number. Check it.");
+    return n;
+  }
   const tyreId = (truckId, pos) => "ty-" + truckId + "-" + POS.indexOf(pos);
   const slot = (db, truckId, pos) => (db.tyres || []).find((x) => x.truckId === truckId && x.pos === pos);
   function makeSlot(db, truckId, pos) {
@@ -36,12 +51,11 @@
     if (!s.serial) return;
     s.history = [{ serial: s.serial, brand: s.brand || "", fittedOn: s.fittedOn || "", fittedKm: s.fittedKm || 0, offOn: day(at), offKm: odo || 0, ran: tyreKm(s, odo), why: why || "" }].concat(s.history || []).slice(0, 40);
   }
-  function putOn(s, t) { Object.assign(s, { serial: txt(t.serial, 40).toUpperCase(), brand: txt(t.brand, 40), fittedOn: t.fittedOn || "", fittedKm: t.fittedKm || 0, ran: t.ran || 0, by: t.by || "", seenOn: t.seenOn || "" }); }
+  function putOn(s, t) { Object.assign(s, { serial: norm(t.serial).slice(0, 24), brand: txt(t.brand, 40), fittedOn: t.fittedOn || "", fittedKm: t.fittedKm || 0, ran: t.ran || 0, by: t.by || "", seenOn: t.seenOn || "" }); }
   // the office adds, corrects or changes one tyre
   function saveTyre(db, truck, b, by, at) {
     if (!POS.includes(b.pos)) bad("Choose the tyre position");
-    const serial = txt(b.serial, 40).toUpperCase(), s = makeSlot(db, truck.id, b.pos);
-    if (!norm(serial)) bad("Enter the serial number");
+    const serial = goodSerial(b.serial), s = makeSlot(db, truck.id, b.pos);
     const other = findSerial(db, serial);
     if (other && other !== s) bad("That serial is already on " + plateOf(db, other.truckId) + ", " + other.pos.toLowerCase() + ".");
     if (s.serial && norm(s.serial) !== norm(serial) && b.change === "new") takeOff(s, txt(b.why, 40), at, truck.odometerKm);
@@ -62,7 +76,7 @@
     const o = rec.odometerKm || truck.odometerKm || 0, right = norm(s.serial) === norm(rec.oldSerial);
     const old = { serial: rec.oldSerial, brand: right ? s.brand : "", fittedOn: right ? s.fittedOn : "", fittedKm: o, ran: right ? tyreKm(s, o) : 0 };
     let was = {};
-    if (s.serial && norm(s.serial) !== norm(rec.oldSerial)) alerts.push("The old tyre should be " + s.serial + ", but the driver wrote " + (rec.oldSerial || "nothing"));
+    if (s.serial && norm(s.serial) !== norm(rec.oldSerial)) alerts.push("The old tyre should be " + showSerial(s.serial) + ", but the driver wrote " + (showSerial(rec.oldSerial) || "nothing"));
     const from = findSerial(db, rec.newSerial);
     const before = (db.tyres || []).find((x) => (x.history || []).some((h) => norm(h.serial) === norm(rec.newSerial)));
     if (from && from !== s && from.truckId === truck.id && from.pos === SPARE) { rec.fromSpare = true; was = { brand: from.brand, ran: from.ran || 0 }; from.ran = 0; from.serial = ""; from.brand = ""; from.fittedOn = ""; from.fittedKm = 0; touched.push(from); }
@@ -78,19 +92,14 @@
     if (alerts.length) rec.alert = alerts.join(". ");
     return touched;
   }
-  // the driver reads the numbers off the wheels: empty places are filled, differences are flagged for the office
-  function tyreCheck(db, truck, rec, at) {
-    const touched = [], wrong = [];
-    for (const [pos, serial] of Object.entries(rec.serials)) {
-      const s = makeSlot(db, truck.id, pos), other = findSerial(db, serial);
-      if (!s.serial) {
-        if (other) wrong.push(pos + ": " + serial + " is already listed on " + plateOf(db, other.truckId) + ", " + other.pos.toLowerCase());
-        else { putOn(s, { serial, by: rec.driverName, seenOn: day(at) }); touched.push(s); }
-      } else if (norm(s.serial) === norm(serial)) { s.seenOn = day(at); touched.push(s); }
-      else wrong.push(pos + ": should be " + s.serial + ", found " + serial);
-    }
-    if (wrong.length) rec.alert = wrong.join(". ");
-    return touched;
+  // the driver records one wheel; once it is in, only the office can change it
+  function recordSerial(db, truck, pos, v, by, at) {
+    if (!POS.includes(pos)) bad("Choose the tyre on the truck");
+    const n = goodSerial(v), s = makeSlot(db, truck.id, pos);
+    if (s.serial) bad(pos + " is already recorded and locked. Ask the office to change it.");
+    if (findSerial(db, n)) bad("That serial number is already recorded on another tyre. Check it.");
+    putOn(s, { serial: n, by, seenOn: day(at) });
+    return s;
   }
 
   // ---------- what a driver can send ----------
@@ -103,24 +112,28 @@
     return t;
   }
   const kmsOf = (x) => [x.odometerKm, x.rollKm, x.loadKm, x.deliverKm].filter((n) => n > 0);
-  function odo(v, logs, date, trip, need) {
+  // the reading must fit between the readings before and after it
+  function odo(v, logs, t, need) {
     const n = Math.round(num(v));
     if (!n) { if (need) bad("Enter the odometer (km)"); return 0; }
-    const seen = logs.filter((x) => x.date === date || x === trip).flatMap(kmsOf), top = seen.length ? Math.max(...seen) : 0;
-    if (top && n < top) bad("The odometer is lower than the last reading (" + km(top) + "). Check it.");
-    if (top && n > top + 2500) bad("That is " + km(n - top) + " more than the last reading. Check it.");
+    const near = logs.filter((x) => Math.abs(Date.parse(x.at) - t) < 3 * 864e5).flatMap((x) => events(x)).filter((e) => e.km > 0 && Math.abs(e.t - t) < 36 * 3600e3);
+    const under = near.filter((e) => e.t <= t).map((e) => e.km), over = near.filter((e) => e.t > t).map((e) => e.km), lo = under.length ? Math.max(...under) : 0, hi = over.length ? Math.min(...over) : 0;
+    if (lo && n < lo) bad("The odometer is lower than the reading before it (" + km(lo) + "). Check it.");
+    if (hi && n > hi) bad("The odometer is higher than the reading after it (" + km(hi) + "). Check it.");
+    if (lo && n > lo + 2500) bad("That is " + km(n - lo) + " more than the reading before it. Check it.");
     return n;
   }
   const spot = (g) => (g && isFinite(g.lat) && isFinite(g.lng) && g.lat !== null && Math.abs(g.lat) <= 90 && Math.abs(g.lng) <= 180 ? { lat: Math.round(g.lat * 1e5) / 1e5, lng: Math.round(g.lng * 1e5) / 1e5, acc: Math.round(num(g.acc)) } : null);
   const shots = (p) => Object.fromEntries(Object.entries(p || {}).filter(([, v]) => v).slice(0, 3).map(([k, v]) => [txt(k, 12), v]));
-  const count = (x) => (x.rollAt ? 1 + (x.pickupAt ? 1 : 0) + (x.loadAt ? 1 : 0) + (x.deliverAt ? 1 : 0) : x.kind === "fault" ? 1 + (x.updates || []).length : 1);
+  const count = (x) => (isTrip(x) ? done(x).length : x.kind === "fault" ? 1 + (x.updates || []).length : 1);
 
   // Apply one thing a driver sent. Changes db in place, returns [[list, record]] it touched, or null when already done.
   function apply(db, who, b, now = Date.now()) {
     const { drv, truck } = who, logs = db.dayLogs || (db.dayLogs = []);
     if (!truck) bad("No truck is linked to you. Ask the office.");
     const mine = logs.filter((x) => x.driverId === drv.id), t = when(b, now), date = day(t), photos = shots(b.photos), gps = spot(b.gps);
-    const openStop = mine.find((x) => x.kind === "stop" && !x.closedAt), openTrip = mine.find((x) => x.rollAt && !x.deliverAt);
+    const openStop = mine.find((x) => x.kind === "stop" && !x.closedAt), openTrip = mine.find((x) => isTrip(x) && !x.deliverAt);
+    if (b.op === "add" && b.kind === "trip") b = { ...b, op: "step", step: "rolling" };
     const out = [];
     const touch = (c, r) => { if (!out.some((o) => o[1] === r)) out.push([c, r]); };
     const seenKm = (n) => { if (n > (truck.odometerKm || 0)) { truck.odometerKm = n; touch("trucks", truck); } };
@@ -129,27 +142,28 @@
       const id = "dl-" + b.cid;
       if (logs.some((x) => x.id === id)) return null;
       const kind = b.kind;
-      if (!["start", "trip", "stop", "fault", "tyre", "check", "fuel", "other", "end"].includes(kind)) bad("Choose what you are doing");
+      if (!["start", "stop", "fault", "tyre", "serial", "fuel", "other", "end"].includes(kind)) bad("Choose what you are doing");
+      if (kind === "serial") {
+        const pos = b.position, day1 = "dl-ser-" + truck.id + "-" + date + "-" + drv.id;
+        let r = logs.find((x) => x.id === day1);
+        if (r && (r.cids || []).includes(b.cid)) return null;
+        const s = recordSerial(db, truck, pos, b.serial, drv.name, t);
+        if (!r) { r = { id: day1, date, at: iso(t), sentAt: iso(now), kind: "check", driverId: drv.id, driverName: drv.name || "", truckId: truck.id, plate: truck.plate, time: clock(t), note: "", photos: {}, serials: {}, cids: [], via: "link" }; logs.unshift(r); }
+        r.serials[pos] = s.serial; r.cids.push(b.cid);
+        const p = Object.values(photos)[0]; if (p) r.photos["w" + POS.indexOf(pos)] = p;
+        return [["tyres", s], ["dayLogs", r]];
+      }
       if (mine.filter((x) => x.date === date).length >= 80) bad("Too many entries today. Call the office.");
       const rec = { id, date, at: iso(t), sentAt: iso(now), kind, driverId: drv.id, driverName: drv.name || "", truckId: truck.id, plate: truck.plate, time: clock(t), note: txt(b.note, 1000), photos, via: "link" };
       if (gps) rec.gps = { a: gps };
       const has = (k) => mine.some((x) => x.kind === k && x.date === date);
       if (kind === "start") {
         if (has("start")) bad("You already started today.");
-        rec.odometerKm = odo(b.odometerKm, mine, date, null, true);
+        rec.odometerKm = odo(b.odometerKm, mine, t, true);
         rec.safe = ["yes", "no"].includes(b.safe) ? b.safe : bad("Say if the truck is safe to drive");
         if (rec.safe === "no" && !rec.note) bad("Write what is wrong with the truck");
       }
-      if (kind === "end") { if (has("end")) bad("You already ended today."); rec.odometerKm = odo(b.odometerKm, mine, date, openTrip, true); }
-      if (kind === "trip") {
-        if (openTrip) bad("Finish the trip you are on first.");
-        Object.assign(rec, { from: txt(b.from, 80), pickup: txt(b.pickup, 80), to: txt(b.to, 80), client: txt(b.client, 80), rollAt: iso(t), status: "rolling" });
-        if (!rec.from) bad("Enter where you are leaving from");
-        if (!rec.pickup) bad("Enter the pickup place");
-        rec.rollKm = odo(b.odometerKm, mine, date, null, true);
-        rec.spare = ["yes", "no"].includes(b.spare) ? b.spare : bad("Say if the spare tyre is on the truck");
-        if (rec.spare === "no") rec.alert = "Left without a spare tyre";
-      }
+      if (kind === "end") { if (has("end")) bad("You already ended today."); rec.odometerKm = odo(b.odometerKm, mine, t, true); }
       if (kind === "stop") {
         if (openStop) bad("The truck is already marked as stopped. Tap Moving again first.");
         rec.reason = txt(b.reason, 40) || bad("Choose why the truck stopped");
@@ -169,58 +183,63 @@
         rec.place = txt(b.place, 80); rec.startAt = iso(t); rec.updates = [];
         rec.status = FAULT_STATUS.includes(b.status) && b.status !== "Fixed" ? b.status : FAULT_STATUS[0];
       }
-      if (["stop", "fault", "tyre", "fuel", "other"].includes(kind) && openTrip && t >= Date.parse(openTrip.rollAt)) rec.tripId = openTrip.id;
+      if (["stop", "fault", "tyre", "fuel", "other"].includes(kind) && openTrip && t >= Date.parse(firstAt(openTrip))) rec.tripId = openTrip.id;
       if (kind === "tyre") {
-        Object.assign(rec, { job: b.job === "new" ? "new" : "puncture", position: POS.includes(b.position) ? b.position : bad("Choose the tyre position"), oldSerial: txt(b.oldSerial, 40).toUpperCase(), newSerial: txt(b.newSerial, 40).toUpperCase(), why: txt(b.why, 40), keptSpare: b.keptSpare === "yes" });
-        rec.odometerKm = odo(b.odometerKm, mine, date, openTrip, false);
+        Object.assign(rec, { job: b.job === "new" ? "new" : "puncture", position: POS.includes(b.position) ? b.position : bad("Choose the tyre position"), oldSerial: norm(b.oldSerial).slice(0, 24), newSerial: norm(b.newSerial).slice(0, 24), why: txt(b.why, 40), keptSpare: b.keptSpare === "yes" });
+        rec.odometerKm = odo(b.odometerKm, mine, t, false);
         if (rec.job === "new") {
           const empty = rec.position === SPARE && !norm(rec.oldSerial);
           if (!norm(rec.newSerial) || (!norm(rec.oldSerial) && !empty)) bad("Enter both tyre serial numbers");
+          goodSerial(rec.newSerial);
           if (!photos.new || (!photos.old && !empty)) bad("Add a photo of the old tyre and the new tyre");
           tyreChange(db, truck, rec, t).forEach((s) => touch("tyres", s));
         }
       }
-      if (kind === "check") {
-        rec.serials = {};
-        POS.forEach((p, i) => { const v = txt((b.serials || {})[p] || b["s" + i], 40).toUpperCase(); if (norm(v)) rec.serials[p] = v; });
-        const list = Object.values(rec.serials).map(norm);
-        if (!list.length) bad("Enter at least one serial number");
-        if (new Set(list).size !== list.length) bad("The same serial number is written twice. Check it.");
-        tyreCheck(db, truck, rec, t).forEach((s) => touch("tyres", s));
-      }
-      if (kind === "fuel") { rec.litres = num(b.litres) || bad("Enter the litres"); rec.amountUgx = Math.round(num(b.amountUgx)); rec.station = txt(b.station, 80); rec.odometerKm = odo(b.odometerKm, mine, date, openTrip, false); }
+      if (kind === "fuel") { rec.litres = num(b.litres) || bad("Enter the litres"); rec.amountUgx = Math.round(num(b.amountUgx)); rec.station = txt(b.station, 80); rec.odometerKm = odo(b.odometerKm, mine, t, false); }
       if (kind === "other" && !rec.note) bad("Write what happened");
       logs.unshift(rec); touch("dayLogs", rec); kmsOf(rec).forEach(seenKm);
-      if (openStop && kind === "trip") { openStop.closedAt = iso(Math.max(Date.parse(openStop.startAt), t)); touch("dayLogs", openStop); }
       return out;
     }
 
-    const x = mine.find((r) => r.id === b.id);
-    if (!x) return null;
     if (b.op === "step") {
-      const i = STEPS.indexOf(b.step), cur = STEPS.indexOf(x.status);
-      if (!x.rollAt || i <= cur) return null;
-      if (i !== cur + 1) bad("Fill in the step before this one first");
-      const last = Date.parse(x.loadAt || x.pickupAt || x.rollAt);
-      const at = t >= last ? t : last - t < 60e3 ? last : bad("That time is before the last step (" + clock(last) + "). Check it.");
-      const set = {};
-      if (b.step === "pickup") set.pickupAt = iso(at);
-      if (b.step === "loaded") {
-        Object.assign(set, { loadAt: iso(at), cargo: txt(b.cargo, 60) || bad("Enter what you loaded"), tonnes: num(b.tonnes), to: txt(b.to, 80) || bad("Enter where you are taking it"), client: txt(b.client, 80) || x.client || "" });
-        set.loadKm = odo(b.odometerKm, mine, day(at), x, true);
+      if (!STEPS.includes(b.step)) bad("Choose the step");
+      const id = b.id || "dl-" + b.cid;
+      let x = mine.find((r) => r.id === id);
+      if (b.id && !x) return null;
+      if (x && x[AT[b.step]]) return null;
+      if (!x && openTrip) bad("Finish the trip you are on first.");
+      const y = x || { id, v: 2, date, at: iso(t), sentAt: iso(now), kind: "trip", driverId: drv.id, driverName: drv.name || "", truckId: truck.id, plate: truck.plate, time: clock(t), note: "", photos: {}, via: "link" };
+      // the time must fit between the steps already filled in
+      const i = STEPS.indexOf(b.step), have = done(y), before = have.filter((s) => STEPS.indexOf(s) < i).pop(), after = have.find((s) => STEPS.indexOf(s) > i);
+      const name = { rolling: "Rolling", pickup: "At pickup", loaded: "Loaded", delivered: "Delivered" };
+      let at = t;
+      if (before) { const p = Date.parse(y[AT[before]]); if (at < p) at = p - at < 60e3 ? p : bad("That time is before " + name[before] + " (" + clock(p) + "). Check it."); }
+      if (after) { const p = Date.parse(y[AT[after]]); if (at > p) at = at - p < 60e3 ? p : bad("That time is after " + name[after] + " (" + clock(p) + "). Put the time it really happened."); }
+      const set = { [AT[b.step]]: iso(at) }, need = (k, m) => { const v = txt(b[k], 80); if (v) set[k] = v; else if (!y[k]) bad(m); };
+      if (b.step === "rolling") { need("from", "Enter where you are leaving from"); need("pickup", "Enter the pickup place"); if (txt(b.to, 80)) set.to = txt(b.to, 80); if (txt(b.client, 80)) set.client = txt(b.client, 80); }
+      if (b.step === "pickup") need("pickup", "Enter the pickup place");
+      if (b.step === "loaded") { need("pickup", "Enter the pickup place"); need("cargo", "Enter what you loaded"); need("to", "Enter where you are taking it"); set.tonnes = num(b.tonnes); if (txt(b.client, 80)) set.client = txt(b.client, 80); }
+      if (b.step === "delivered") { need("to", "Enter where you delivered"); set.received = txt(b.received, 80); }
+      if (KM[b.step]) {
+        const n = set[KM[b.step]] = odo(b.odometerKm, mine, at, true);
+        STEPS.forEach((s, j) => { const v = y[KM[s]]; if (v && (j < i ? n < v : j > i && n > v)) bad("The odometer does not fit with " + name[s] + " (" + km(v) + "). Check it."); });
       }
-      if (b.step === "delivered") {
-        Object.assign(set, { deliverAt: iso(at), received: txt(b.received, 80) });
-        set.deliverKm = odo(b.odometerKm, mine, day(at), x, true);
+      if (["rolling", "loaded"].includes(b.step) && !y.spare) {
+        set.spare = ["yes", "no"].includes(b.spare) ? b.spare : bad("Say if the spare tyre is on the truck");
+        if (set.spare === "no") set.alert = "Left without a spare tyre";
       }
-      if (txt(b.note, 1)) set.notes = { ...(x.notes || {}), [b.step]: txt(b.note, 400) };
-      if (gps) set.gps = { ...(x.gps || {}), [b.step]: gps };
-      if (Object.keys(photos).length) set.photos = { ...(x.photos || {}), ...Object.fromEntries(Object.values(photos).map((v) => [b.step, v])) };
-      Object.assign(x, set, { status: b.step }); touch("dayLogs", x); kmsOf(set).forEach(seenKm);
+      if (txt(b.note, 1)) set.notes = { ...(y.notes || {}), [b.step]: txt(b.note, 400) };
+      if (gps) set.gps = { ...(y.gps || {}), [b.step]: gps };
+      if (Object.keys(photos).length) set.photos = { ...(y.photos || {}), [b.step]: Object.values(photos)[0] };
+      Object.assign(y, set); y.status = done(y).pop();
+      if (!x) logs.unshift(y);
+      touch("dayLogs", y); kmsOf(set).forEach(seenKm);
       // forgot to tap Moving again: the next step shows he was moving
-      if (openStop && b.step !== "pickup") { openStop.closedAt = iso(Math.max(Date.parse(openStop.startAt), at)); touch("dayLogs", openStop); }
+      if (openStop && b.step !== "pickup" && at > Date.parse(openStop.startAt)) { openStop.closedAt = iso(at); touch("dayLogs", openStop); }
       return out;
     }
+    const x = mine.find((r) => r.id === b.id);
+    if (!x) return null;
     if (b.op === "update") return addUpdate(x, b, drv.name, t, photos) ? [["dayLogs", x]] : null;
     if (b.op === "move") {
       if (x.kind !== "stop" || x.closedAt) return null;
@@ -229,13 +248,22 @@
     }
     if (b.op === "remove") {
       // takes back the last thing written on this record; n stops a repeat on weak signal from removing two
+      if (isTrip(x)) {
+        const k = AT[b.step];
+        if (!k || !x[k] || x[k] !== b.was) return null;
+        if (day(x[k]) !== day(now)) bad("Only today's entries can be removed. Ask the office.");
+        ({ rolling: ["rollAt", "rollKm", "from"], pickup: ["pickupAt"], loaded: ["loadAt", "loadKm", "cargo", "tonnes"], delivered: ["deliverAt", "deliverKm", "received"] })[b.step].forEach((n) => delete x[n]);
+        [x.notes, x.gps, x.photos].forEach((o) => { if (o) delete o[b.step]; });
+        x.v = 2; x.status = done(x).pop();
+        if (!x.status) { db.dayLogs = logs.filter((r) => r !== x); return [["-dayLogs", x]]; }
+        return [["dayLogs", x]];
+      }
       if (count(x) !== Number(b.n)) return null;
       const last = events(x).pop();
       if (day(last.t) !== day(now)) bad("Only today's entries can be removed. Ask the office.");
-      if (x.kind === "tyre" && x.job === "new") bad("Tyre changes can only be corrected by the office.");
+      if (x.kind === "check" || (x.kind === "tyre" && x.job === "new")) bad("Tyre serial numbers can only be changed by the office.");
       if (count(x) === 1) { db.dayLogs = logs.filter((r) => r !== x); return [["-dayLogs", x]]; }
-      if (x.kind === "fault") { x.updates.pop(); x.closedAt = ""; x.status = x.updates.length ? x.updates[x.updates.length - 1].status : FAULT_STATUS[0]; }
-      else { const s = x.status, k = { pickup: ["pickupAt"], loaded: ["loadAt", "loadKm", "cargo", "tonnes"], delivered: ["deliverAt", "deliverKm", "received"] }[s]; k.forEach((n) => delete x[n]); [x.notes, x.gps, x.photos].forEach((o) => { if (o) delete o[s]; }); x.status = STEPS[STEPS.indexOf(s) - 1]; }
+      x.updates.pop(); x.closedAt = ""; x.status = x.updates.length ? x.updates[x.updates.length - 1].status : FAULT_STATUS[0];
       return [["dayLogs", x]];
     }
     bad("Try again");
@@ -264,21 +292,24 @@
     const at = (v) => Date.parse(v), ph = (k) => (x.photos || {})[k], one = (o) => ({ rec: x, photos: [], ...o });
     const all = Object.values(x.photos || {}), g = x.gps || {};
     const t0 = x.time && x.date ? Date.parse(x.date + "T" + x.time + ":00+03:00") : at(x.at);
-    if (x.rollAt) {
-      const n = x.notes || {}, own = Object.entries(x.photos || {}).filter(([k]) => !STEPS.includes(k)).map(([, v]) => v);
-      const e = [one({ t: at(x.rollAt), icon: "go", title: "Started rolling to " + x.pickup, detail: join("from " + x.from, km(x.rollKm), x.spare === "yes" ? "spare tyre on" : "NO SPARE TYRE", x.note), km: x.rollKm, gps: g.a, photos: own })];
-      if (x.pickupAt) e.push(one({ t: at(x.pickupAt), icon: "pin", title: "Arrived at " + x.pickup, detail: join("drove " + span(at(x.pickupAt) - at(x.rollAt)), n.pickup), gps: g.pickup, photos: [ph("pickup")] }));
-      if (x.loadAt) e.push(one({ t: at(x.loadAt), icon: "load", title: "Loaded, going to " + x.to, detail: join(x.cargo, x.tonnes ? x.tonnes + " t" : "", x.client, km(x.loadKm - x.rollKm) + " to pickup", "loading took " + span(at(x.loadAt) - at(x.pickupAt || x.rollAt)), n.loaded), km: x.loadKm, gps: g.loaded, photos: [ph("loaded")] }));
-      if (x.deliverAt) e.push(one({ t: at(x.deliverAt), icon: "done", title: "Delivered at " + x.to, detail: join(km(x.deliverKm - x.loadKm) + " loaded", km(x.deliverKm - x.rollKm) + " whole trip", span(at(x.deliverAt) - at(x.rollAt)) + " from start", x.received ? "received by " + x.received : "", n.delivered), km: x.deliverKm, gps: g.delivered, photos: [ph("delivered")] }));
-      return e.map((v) => ({ ...v, photos: v.photos.filter(Boolean) }));
+    if (isTrip(x)) {
+      const n = x.notes || {}, e = [], has = done(x), first = has[0], gap = (a, b) => (x[a] && x[b] ? at(x[b]) - at(x[a]) : 0), leg = (a, b) => (x[a] && x[b] ? x[b] - x[a] : 0);
+      const put = (s, icon, title, ...d) => { if (x[AT[s]]) e.push(one({ t: at(x[AT[s]]), step: s, icon, title, detail: join(...d, n[s]), km: x[KM[s]] || 0, gps: g[s] || (s === first ? g.a : null), photos: [ph(s)].filter(Boolean) })); };
+      const spare = (s) => (s === (x.rollAt ? "rolling" : "loaded") && x.spare ? (x.spare === "yes" ? "spare tyre on" : "NO SPARE TYRE") : "");
+      put("rolling", "go", "Started rolling to " + x.pickup, "from " + x.from, x.rollKm ? km(x.rollKm) : "", spare("rolling"), x.note);
+      put("pickup", "pin", "Arrived at " + x.pickup, gap("rollAt", "pickupAt") ? "drove " + span(gap("rollAt", "pickupAt")) : "");
+      put("loaded", "load", "Loaded, going to " + x.to, x.cargo, x.tonnes ? x.tonnes + " t" : "", x.client, leg("rollKm", "loadKm") ? km(leg("rollKm", "loadKm")) + " to pickup" : x.loadKm ? km(x.loadKm) : "", gap("pickupAt", "loadAt") ? "loading took " + span(gap("pickupAt", "loadAt")) : "", spare("loaded"));
+      const missed = STEPS.filter((s) => !has.includes(s)).map((s) => ({ rolling: "Rolling", pickup: "At pickup", loaded: "Loaded" }[s]));
+      put("delivered", "done", "Delivered at " + x.to, leg("loadKm", "deliverKm") ? km(leg("loadKm", "deliverKm")) + " loaded" : "", leg("rollKm", "deliverKm") ? km(leg("rollKm", "deliverKm")) + " whole trip" : "", gap("rollAt", "deliverAt") ? span(gap("rollAt", "deliverAt")) + " from start" : "", x.received ? "received by " + x.received : "", missed.length ? "not filled in: " + missed.join(", ") : "");
+      return e;
     }
     if (x.kind === "stop") return [one({ t: at(x.startAt), icon: "stop", title: "Stopped: " + x.reason, detail: join(x.closedAt ? span(at(x.closedAt) - at(x.startAt)) + ", moving again " + clock(x.closedAt) : "still stopped, " + span(now - at(x.startAt)), x.place, x.note), gps: g.a, photos: all })];
     if (x.kind === "fault") return [one({ t: at(x.startAt), icon: "fault", title: "Mechanical problem: " + x.part, detail: join(x.drive === "no" ? "truck cannot drive" : "truck can still drive", x.place, x.note), gps: g.a, photos: all })]
       .concat((x.updates || []).map((u) => one({ t: at(u.at), icon: u.status === "Fixed" ? "done" : "fault", title: x.part + ": " + u.status.toLowerCase(), detail: join(u.note, u.costUgx ? ugx(u.costUgx) : "", u.status === "Fixed" ? "took " + span(at(u.at) - at(x.startAt)) : "", u.by && u.by !== x.driverName ? "by " + u.by : ""), photos: u.photo ? [u.photo] : [] })));
     const base = { t: t0, km: x.odometerKm || 0, gps: g.a, photos: all }, odoText = x.odometerKm ? km(x.odometerKm) : "";
     if (x.kind === "trip") return [one({ ...base, icon: "done", title: (x.trips > 1 ? x.trips + " trips: " : "Trip: ") + x.from + " → " + x.to, detail: join(x.cargo, x.tonnes ? x.tonnes + " t" + (x.trips > 1 ? " a trip" : "") : "", x.client, x.note) })];
-    if (x.kind === "tyre") return [one({ ...base, icon: "tyre", title: (x.job === "new" ? "Tyre changed: " : "Puncture fixed: ") + x.position, detail: join(x.job === "new" ? "old " + (x.oldSerial || "none") + ", new " + x.newSerial : "", x.why, x.fromSpare ? "spare was used" : "", x.keptSpare ? "old tyre kept as spare" : "", odoText, x.note) })];
-    if (x.kind === "check") return [one({ ...base, icon: "tyre", title: "Tyre serials read: " + Object.keys(x.serials || {}).length + " of 13", detail: join(x.note) })];
+    if (x.kind === "tyre") return [one({ ...base, icon: "tyre", title: (x.job === "new" ? "Tyre changed: " : "Puncture fixed: ") + x.position, detail: join(x.job === "new" ? "old " + (showSerial(x.oldSerial) || "none") + ", new " + showSerial(x.newSerial) : "", x.why, x.fromSpare ? "spare was used" : "", x.keptSpare ? "old tyre kept as spare" : "", odoText, x.note) })];
+    if (x.kind === "check") return [one({ ...base, icon: "tyre", title: "Tyre serials recorded: " + Object.keys(x.serials || {}).length, detail: Object.entries(x.serials || {}).map(([p, v]) => p + " " + showSerial(v)).join(" · ") })];
     if (x.kind === "repair") return [one({ ...base, icon: "fault", title: "Repair: " + x.part, detail: join(x.place && "at " + x.place, x.note) })];
     if (x.kind === "fuel") return [one({ ...base, icon: "fuel", title: "Fuel: " + (x.litres ? x.litres + " L" : ugx(x.amountUgx)), detail: join(x.litres && x.amountUgx ? ugx(x.amountUgx) : "", x.station, odoText) })];
     if (x.kind === "start") return [one({ ...base, icon: "go", title: "Started the day" + (x.safe === "no" ? ": truck NOT safe" : ""), detail: join(odoText, x.note) })];
@@ -287,22 +318,22 @@
   }
   // one truck (or one driver) on one Uganda day
   function dayOf(logs, d, now = Date.now()) {
-    const a = Date.parse(d + "T00:00:00+03:00"), z = a + 864e5, today = day(now), carry = (x) => ["stop", "fault"].includes(x.kind) || x.rollAt;
-    const end = (x) => (x.rollAt ? x.deliverAt : x.closedAt), start = (x) => Date.parse(x.rollAt || x.startAt || x.at);
+    const a = Date.parse(d + "T00:00:00+03:00"), z = a + 864e5, today = day(now), carry = (x) => ["stop", "fault"].includes(x.kind) || isTrip(x);
+    const end = (x) => (isTrip(x) ? x.deliverAt : x.closedAt), start = (x) => Date.parse((isTrip(x) && firstAt(x)) || x.startAt || x.at);
     const list = (logs || []).filter((x) => x.date === d || (carry(x) && start(x) < a && d <= today && (!end(x) || Date.parse(end(x)) >= a)));
     const ev = list.flatMap((x) => events(x, now)).filter((e) => e.t >= a && e.t < z).sort((p, q) => p.t - q.t);
-    const isOpen = (x, k) => (k ? x.kind === k : x.rollAt) && !end(x);
-    const trips = list.filter((x) => (x.rollAt ? x.deliverAt && day(x.deliverAt) === d : x.kind === "trip"));
+    const isOpen = (x, k) => (k ? x.kind === k : isTrip(x)) && !end(x);
+    const trips = list.filter((x) => (isTrip(x) ? x.deliverAt && day(x.deliverAt) === d : x.kind === "trip"));
     // time the truck could not move: stops and breakdowns, counted once where they overlap
     const halts = list.filter((x) => x.kind === "stop" || (x.kind === "fault" && x.drive === "no")).map((x) => [Math.max(a, start(x)), Math.min(z, end(x) ? Date.parse(end(x)) : now)]).filter(([s, e]) => e > s).sort((p, q) => p[0] - q[0]);
     let stopMs = 0, upto = 0; halts.forEach(([s, e]) => { s = Math.max(s, upto); if (e > s) { stopMs += e - s; upto = e; } });
-    const kms = ev.map((e) => e.km).filter((n) => n > 0), legs = trips.filter((x) => x.rollAt);
+    const kms = ev.map((e) => e.km).filter((n) => n > 0), sum = (a, b) => trips.reduce((s, x) => s + (x[a] && x[b] ? x[b] - x[a] : 0), 0);
     const n = d === today ? { stop: list.find((x) => isOpen(x, "stop")), trip: list.find((x) => isOpen(x)), faults: list.filter((x) => isOpen(x, "fault")) } : { faults: [] };
     const st = list.find((x) => x.kind === "start" && x.date === d), en = list.find((x) => x.kind === "end" && x.date === d);
     const down = n.faults.find((x) => x.drive === "no");
     const state = down ? ["bad", "Broken down"] : n.stop ? ["bad", "Stopped: " + n.stop.reason] : n.trip ? ["good", { rolling: "Rolling to pickup", pickup: "At pickup", loaded: "Loaded, on the way" }[n.trip.status]] : en ? ["", "Day ended"] : st && st.safe === "no" ? ["bad", "Not safe"] : ev.length ? ["good", d === today ? "Working" : trips.length ? "Worked" : "No trips"] : ["", "No entry"];
     return { list, events: ev, start: st, end: en, trips: trips.reduce((s, x) => s + (x.trips || 1), 0), tonnes: Math.round(trips.reduce((s, x) => s + (x.tonnes || 0) * (x.trips || 1), 0) * 10) / 10,
-      km: kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0, loadedKm: legs.reduce((s, x) => s + x.deliverKm - x.loadKm, 0), pickupKm: legs.reduce((s, x) => s + x.loadKm - x.rollKm, 0),
+      km: kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0, loadedKm: sum("loadKm", "deliverKm"), pickupKm: sum("rollKm", "loadKm"),
       stopMs, stops: list.filter((x) => x.kind === "stop").length, open: n.stop, trip: n.trip, faults: n.faults, state, alerts: list.filter((x) => x.alert && !x.alertOk) };
   }
   const dayName = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -310,5 +341,5 @@
     return ["*" + plate + (name ? " · " + name : "") + "*", dayName(d), "", "Trips: " + s.trips + (s.tonnes ? " (" + s.tonnes + " t)" : ""), "Distance: " + (s.km ? km(s.km) + (s.loadedKm ? ", " + km(s.loadedKm) + " loaded" : "") : "not filled in"), "Stopped: " + (s.stopMs ? span(s.stopMs) : "none"),
       ...s.faults.map((x) => "Problem: " + x.part + " (" + x.status.toLowerCase() + ")"), "", ...s.events.map((e) => "• " + clock(e.t) + " " + e.title + (e.detail ? " (" + e.detail + ")" : "")), "", "Daily log: " + link].join("\n");
   }
-  globalThis.DayLog = { day, clock, span, km, num, dayName, REASONS, FAULT_STATUS, TYRE_WHY, STEPS, POS, SPARE, norm, slot, tyreKm, saveTyre, swapTyres, apply, addUpdate, events, count, dayOf, report };
+  globalThis.DayLog = { day, clock, span, km, num, dayName, REASONS, FAULT_STATUS, TYRE_WHY, STEPS, POS, SPARE, norm, slot, tyreKm, showSerial, goodSerial, isTrip, AT, saveTyre, swapTyres, apply, addUpdate, events, count, dayOf, report };
 })();

@@ -981,14 +981,15 @@ function logDriver(book, all, k) {
 function logState(book, { drv, truck }) {
   const today = DayLog.day(), mine = (book.dayLogs || []).filter((x) => x.driverId === drv.id);
   // the driver never sees the office's checks, or which serial number the office expects
-  const clean = ({ _u, _s, alert, alertOk, ...x }) => x;
-  const last = mine.find((x) => x.rollAt || x.kind === "trip");
-  const open = (x) => (x.rollAt ? !x.deliverAt : ["stop", "fault"].includes(x.kind) && !x.closedAt);
-  const spare = truck && DayLog.slot(book, truck.id, DayLog.SPARE);
+  // a recorded serial is locked: the driver sees its last 4 characters, the office sees it all
+  const mask = (s) => "••••" + String(s).slice(-4);
+  const clean = ({ _u, _s, alert, alertOk, ...x }) => (x.kind === "check" ? { ...x, photos: {}, serials: Object.fromEntries(Object.entries(x.serials || {}).map(([p, v]) => [p, mask(v)])) } : x);
+  const last = mine.find((x) => x.kind === "trip");
+  const open = (x) => (DayLog.isTrip(x) ? !x.deliverAt : ["stop", "fault"].includes(x.kind) && !x.closedAt);
   return { drv: { id: drv.id, name: drv.name || "" }, truck: truck ? { id: truck.id, plate: truck.plate, odometerKm: truck.odometerKm || 0 } : null,
     logs: mine.filter((x) => x.date === today || open(x) || DayLog.events(x).some((e) => DayLog.day(e.t) === today)).map(clean),
     last: last ? { from: last.to || last.from, pickup: last.pickup || "", to: last.to, cargo: last.cargo, client: last.client } : null,
-    hasSpare: !!(spare && spare.serial), blanks: truck ? DayLog.POS.filter((p) => !(DayLog.slot(book, truck.id, p) || {}).serial) : [] };
+    tyres: truck ? (book.tyres || []).filter((s) => s.truckId === truck.id && s.serial).map((s) => ({ truckId: s.truckId, pos: s.pos, serial: mask(s.serial) })) : [] };
 }
 export async function handleLog(kv, { method, body }) {
   if (method !== "POST") return { status: 405, body: { error: "method" } };
@@ -1000,7 +1001,7 @@ export async function handleLog(kv, { method, body }) {
   if (!me) return gone;
   if (op === "open") return { status: 200, body: logState(first, me) };
   if (!["add", "step", "update", "move", "remove"].includes(op)) return { status: 400, body: { error: "unknown" } };
-  if (["add", "update"].includes(op) && !/^[a-z0-9]{10,40}$/.test(String(body.cid || ""))) return { status: 400, body: { error: "Try again" } };
+  if ((["add", "update"].includes(op) || (op === "step" && !body.id)) && !/^[a-z0-9]{10,40}$/.test(String(body.cid || ""))) return { status: 400, body: { error: "Try again" } };
   for (const v of Object.values(body.photos || {})) {
     if (v && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(v)) || v.length > 3e6)) return { status: 400, body: { error: "That photo could not be used. Take it again." } };
   }
@@ -1011,7 +1012,7 @@ export async function handleLog(kv, { method, body }) {
       if (!who) { out = gone; return { write: false }; }
       if (!Array.isArray(book.dayLogs)) book.dayLogs = [];
       if (!Array.isArray(book.tyres)) book.tyres = [];
-      const did = op === "add" && (m.del.dayLogs || {})["dl-" + body.cid] ? null : DayLog.apply(book, who, body);
+      const did = (op === "add" || (op === "step" && !body.id)) && (m.del.dayLogs || {})["dl-" + body.cid] ? null : DayLog.apply(book, who, body);
       if (!did) { out = { status: 200, body: logState(book, who) }; return { write: false }; }
       const s = bump(book);
       for (const [coll, rec] of did) {

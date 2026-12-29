@@ -1686,3 +1686,4 @@ a.seg-btn { text-decoration: none; text-align: center; }
 .ty-w.bad { border: 2px solid #ff8b7a; }
 .ty-spare { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; } .ty-spare .ty-w { width: 110px; }
 .ty-row { grid-template-columns: minmax(0, 1fr); }
+.ty-no { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .5px; }

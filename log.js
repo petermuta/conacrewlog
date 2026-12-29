@@ -13,12 +13,12 @@
 
   // what the office has, plus what is still waiting on this phone
   function view() {
-    const st = box.state, db = { dayLogs: JSON.parse(JSON.stringify(st.logs)), trucks: [st.truck], tyres: [] }, who = { drv: st.drv, truck: st.truck ? { ...st.truck } : null }, waiting = new Set();
-    for (const q of box.queue) { if (q.error) continue; try { L.apply(db, who, JSON.parse(JSON.stringify(q.body)), Date.parse(q.body.at)); waiting.add(q.body.id || "dl-" + q.body.cid); } catch (e) {} }
+    const st = box.state, db = { dayLogs: JSON.parse(JSON.stringify(st.logs)), trucks: [st.truck], tyres: JSON.parse(JSON.stringify(st.tyres || [])) }, who = { drv: st.drv, truck: st.truck ? { ...st.truck } : null }, waiting = new Set();
+    for (const q of box.queue) { if (q.error) continue; try { L.apply(db, who, JSON.parse(JSON.stringify(q.body)), Date.parse(q.body.at)); waiting.add(q.body.id || (q.body.kind === "serial" ? "dl-ser-" + who.truck.id + "-" + L.day(q.body.at) + "-" + who.drv.id : "dl-" + q.body.cid)); } catch (e) {} }
     return { db, who, waiting, s: L.dayOf(db.dayLogs, L.day()) };
   }
-  const TILES = [["start", "Start day"], ["stop", "Truck stopped"], ["fault", "Mechanical problem"], ["tyre", "Tyre"], ["fuel", "Fuel"], ["other", "Anything else"], ["check", "Read tyre serials"], ["end", "End day"]];
-  const NEXT = { "": ["trip", "Start rolling to pickup"], rolling: ["pickup", "Arrived at pickup"], pickup: ["loaded", "Loaded, leaving pickup"], loaded: ["delivered", "Delivered"] };
+  const TILES = [["start", "Start day"], ["stop", "Truck stopped"], ["fault", "Mechanical problem"], ["tyre", "Tyre"], ["fuel", "Fuel"], ["other", "Anything else"], ["check", "Tyre serials"], ["end", "End day"]];
+  const STEP = { rolling: "Rolling", pickup: "At pickup", loaded: "Loaded", delivered: "Delivered" };
   function formHtml(v) {
     const st = box.state, last = st.last || {}, s = v.s, t = s.trip || {}, odo = Math.max(v.who.truck.odometerKm || 0, 0) || "";
     const inp = (l, n, a, val) => `<label class="lbl">${l}<input class="field" name="${n}" ${a || ""} value="${esc(val || "")}" /></label>`;
@@ -27,32 +27,67 @@
     const shot = (n, l) => `<label class="lbl">${l}<input class="field js-shot" type="file" accept="image/*" data-shot="${n}" /></label>`;
     const pick = (l, n, o, val) => `<label class="lbl">${l}<select class="field" name="${n}" required><option value="">Choose</option>${o.map((x) => { const [a, b] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(a)}" ${a === val ? "selected" : ""}>${esc(b)}</option>`; }).join("")}</select></label>`;
     const yn = (y, n) => [["yes", y], ["no", n]];
+    const spare = t.spare ? "" : pick("Is the spare tyre on the truck?", "spare", yn("Yes, the spare is on", "No spare"));
+    if (form.k === "check") return tyresHtml(v, inp, shot);
+    if (STEP[form.k] && t[L.AT[form.k]]) return `<div class="card item dy-form"><div class="lg-top"><h2>${STEP[form.k]}: filled in at ${L.clock(t[L.AT[form.k]])}</h2><button type="button" class="js-close" aria-label="Close">✕</button></div>${L.day(t[L.AT[form.k]]) === L.day() ? `<p class="muted">Made a mistake? Take it back and fill it in again.</p><button type="button" class="btn btn-ghost wide js-redo" data-step="${form.k}" style="margin-top:12px">Take it back</button>` : `<p class="muted">Ask the office if this needs changing.</p>`}</div>`;
     const F = {
       start: ["Start day", () => km(true) + pick("Checked tyres, brakes, lights, oil and water. Is the truck safe?", "safe", yn("Yes, safe to drive", "No, there is a problem")) + inp("Problem or note", "note") + shot("truck", "Photo (optional)")],
-      trip: ["Start rolling to pickup", () => time("Time you started rolling") + inp("Leaving from", "from", "required", last.from) + inp("Pickup place", "pickup", "required", last.pickup) + inp("Taking it to, if you know", "to", "", last.to) + inp("Client", "client", "", last.client) + km(true) + pick("Is the spare tyre on the truck?", "spare", yn("Yes, the spare is on", "No spare")) + inp("Note", "note")],
-      pickup: ["Arrived at " + (t.pickup || "pickup"), () => time("Time you arrived") + inp("Note", "note") + shot("s", "Photo (optional)")],
-      loaded: ["Loaded, leaving pickup", () => time("Time you left the pickup") + inp("What did you load?", "cargo", "required", last.cargo) + inp("Tonnes", "tonnes", 'inputmode="decimal"') + inp("Taking it to", "to", "required", t.to) + km(true) + inp("Note", "note") + shot("s", "Photo of the loading or weighbridge slip (optional)")],
-      delivered: ["Delivered", () => time("Time you delivered") + km(true) + inp("Who received it?", "received") + inp("Note", "note") + shot("s", "Photo of the delivery slip (optional)")],
+      rolling: ["Rolling to pickup", () => time("Time you started rolling") + inp("Leaving from", "from", "required", last.from) + inp("Pickup place", "pickup", "required", t.pickup || last.pickup) + (t.to ? "" : inp("Taking it to, if you know", "to", "", last.to)) + inp("Client", "client", "", t.client || last.client) + km(true) + spare + inp("Note", "note") + shot("s", "Photo (optional)")],
+      pickup: ["Arrived at " + (t.pickup || "pickup"), () => time("Time you arrived") + (t.pickup ? "" : inp("Pickup place", "pickup", "required", last.pickup)) + inp("Note", "note") + shot("s", "Photo (optional)")],
+      loaded: ["Loaded, leaving pickup", () => time("Time you left the pickup") + (t.pickup ? "" : inp("Pickup place", "pickup", "required", last.pickup)) + inp("What did you load?", "cargo", "required", last.cargo) + inp("Tonnes", "tonnes", 'inputmode="decimal"') + inp("Taking it to", "to", "required", t.to || last.to) + km(true) + spare + inp("Note", "note") + shot("s", "Photo of the loading or weighbridge slip (optional)")],
+      delivered: ["Delivered", () => time("Time you delivered") + (t.to ? "" : inp("Where did you deliver?", "to", "required", last.to)) + km(true) + inp("Who received it?", "received") + inp("Note", "note") + shot("s", "Photo of the delivery slip (optional)")],
       stop: ["Truck stopped", () => pick("Why did you stop?", "reason", L.REASONS) + time("Time you stopped") + inp("Time you moved again (leave empty if still stopped)", "until", 'type="time"') + inp("Where", "place") + area("More about it", "note") + `<small class="lg-hint">For a breakdown, use Mechanical problem.</small>` + shot("stop", "Photo (optional)")],
       fault: ["Mechanical problem", () => inp("What is wrong?", "part", "required") + pick("Can the truck still drive?", "drive", yn("Yes, it can drive", "No, it cannot drive")) + time("Time it started") + inp("Where is the truck?", "place") + pick("What is happening now?", "status", L.FAULT_STATUS.slice(0, 4)) + area("More about it", "note") + shot("fault", "Photo (optional)")],
       update: ["Repair update", () => pick("How is the repair going?", "status", L.FAULT_STATUS) + area("What has been done, or what is needed?", "note") + inp("Money spent (UGX), if any", "costUgx", num) + time() + shot("u", "Photo (optional)")],
       tyre: ["Tyre", () => `<label class="lbl">What was done<select class="field js-tyre" name="job"><option value="puncture">Puncture fixed</option><option value="new">Tyre changed</option></select></label>` + pick("Tyre position", "position", L.POS) + `<div class="js-new" hidden>${inp("Serial number of the tyre taken off", "oldSerial", 'autocapitalize="characters" autocomplete="off"')}${inp("Serial number of the tyre put on", "newSerial", 'autocapitalize="characters" autocomplete="off"')}<label class="lbl">Why was it changed?<select class="field" name="why">${L.TYRE_WHY.map((w) => `<option>${w}</option>`).join("")}</select></label><label class="lbl">Where is the old tyre?<select class="field" name="keptSpare"><option value="no">Taken away</option><option value="yes">Kept on the truck as the spare</option></select></label>${shot("old", "Photo of the old tyre's serial number")}${shot("new", "Photo of the new tyre's serial number")}</div>` + time() + km(false) + inp("Note", "note")],
-      check: ["Read tyre serials", () => `<p class="muted">Write the number you read on each tyre. Leave out any you cannot read.</p>` + L.POS.map((p, i) => inp(p + ((st.blanks || []).includes(p) ? " (not recorded yet)" : ""), "s" + i, 'autocapitalize="characters" autocomplete="off"')).join("") + shot("check", "Photo (optional)")],
       fuel: ["Fuel", () => inp("Litres", "litres", 'inputmode="decimal" required') + inp("Amount (UGX)", "amountUgx", num) + inp("Station", "station") + km(false) + time() + shot("receipt", "Photo of the receipt")],
       other: ["Anything else", () => area("What happened?", "note", "required") + time() + shot("other", "Photo (optional)")],
       end: ["End day", () => km(true) + area("Any problem to fix before tomorrow?", "note")],
     }[form.k];
     return `<form class="card item dy-form"><div class="lg-top"><h2>${esc(F[0])}</h2><button type="button" class="js-close" aria-label="Close">✕</button></div>${F[1]()}<p class="lg-err" role="alert" hidden></p><button class="btn btn-primary wide" style="margin-top:14px">Save</button></form>`;
   }
+  // the truck from above: tap a wheel, copy its number, submit. After that it is locked.
+  function tyresHtml(v, inp, shot) {
+    const P = L.POS, truck = v.who.truck, get = (p) => (L.slot(v.db, truck.id, p) || {}).serial, left = P.filter((p) => !get(p)).length, pos = form.pos && !get(form.pos) ? form.pos : "";
+    const w = (p) => `<button type="button" class="ty-w ${get(p) ? "lock" : "none"} ${pos === p ? "pick" : ""}" data-wheel="${p}" aria-label="${p}, ${get(p) ? "recorded and locked" : "not recorded"}"><b>${get(p) ? esc(L.norm(get(p)).slice(-4)) : "Add"}</b><span>${get(p) ? "Locked" : "&nbsp;"}</span></button>`;
+    return `<form class="card item dy-form js-tyres"><div class="lg-top"><h2>Tyre serials</h2><button type="button" class="js-close" aria-label="Close">✕</button></div>
+      <p class="muted">${left ? `Tap a wheel, then write the number on that tyre. ${left} of 13 left.` : "All 13 tyres are recorded."}</p>
+      <p class="muted" style="text-align:center;margin-top:12px">Front of the truck</p>
+      <div class="ty-truck">${[0, 2].map((i) => `${w(P[i])}<i class="ty-axle front">Front ${i / 2 + 1}</i>${w(P[i + 1])}`).join("")}${[4, 8].map((i) => `${w(P[i])}${w(P[i + 1])}<i class="ty-axle">Rear ${i / 4}</i>${w(P[i + 2])}${w(P[i + 3])}`).join("")}</div>
+      <div class="ty-sides"><span>Left side</span><span>Right side</span></div>
+      <div class="ty-spare"><span>Spare</span>${w(L.SPARE)}</div>
+      ${pos ? `<div class="lg-enter"><h3>${pos}</h3><div class="js-type"><label class="lbl">Serial number, exactly as it is on the tyre<input class="field ty-in" name="serial" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="30" /></label><p class="ty-big js-big" aria-live="polite">&nbsp;</p><small class="lg-hint">Not the size (such as 12.00R20). Look closely at 0 and O, 1 and I.</small>${shot("s", "Photo of the number (helps the office check it)")}</div>
+        <div class="js-sure" hidden><p>Is this the number on the tyre?</p><p class="ty-big js-final"></p><p class="muted">After you submit, you cannot change it.</p></div>
+        <p class="lg-err" role="alert" hidden></p><div class="dy-btns"><button type="button" class="btn btn-ghost js-edit" hidden>Go back</button><button class="btn btn-primary js-next" style="flex:1">Check the number</button></div></div>` : ""}</form>`;
+  }
+  function bindTyres(f) {
+    const q = (s) => f.querySelector(s), locked = (p) => { msg = p + " is locked. Ask the office if it needs changing."; draw(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    f.querySelectorAll("[data-wheel]").forEach((b) => { b.onclick = () => { if (b.classList.contains("lock")) return locked(b.dataset.wheel); form.pos = b.dataset.wheel; msg = ""; draw(); const i = root.querySelector(".ty-in"); if (i) { i.focus({ preventScroll: true }); root.querySelector(".lg-enter").scrollIntoView({ block: "center", behavior: "smooth" }); } }; });
+    const inp = q(".ty-in"); if (!inp) { f.onsubmit = (e) => e.preventDefault(); return; }
+    const err = q(".lg-err"), next = q(".js-next"), fail = (m) => { err.textContent = m; err.hidden = false; next.disabled = false; };
+    const stage = (sure) => { q(".js-type").hidden = sure; q(".js-sure").hidden = !sure; q(".js-edit").hidden = !sure; next.textContent = sure ? "Submit and lock" : "Check the number"; f.dataset.sure = sure ? "1" : ""; err.hidden = true; };
+    inp.oninput = () => { q(".js-big").textContent = L.showSerial(inp.value) || "\u00a0"; };
+    q(".js-edit").onclick = () => stage(false);
+    f.onsubmit = async (e) => {
+      e.preventDefault(); err.hidden = true;
+      if (!f.dataset.sure) { try { L.goodSerial(inp.value); } catch (x) { return fail(x.message); } stage(true); q(".js-final").textContent = L.showSerial(inp.value); return; }
+      next.disabled = true;
+      const pos = form.pos, b = { op: "add", kind: "serial", position: pos, serial: inp.value, at: new Date().toISOString(), cid: newId(), photos: {} }, file = q(".js-shot").files[0];
+      if (file) { const p = await shrink(file); if (!p) { stage(false); return fail("That photo could not be used. Take it again."); } b.photos.s = p; }
+      const m = await sendOne(b); if (m) { stage(false); return fail(m); }
+      form = { k: "check" }; msg = ""; draw();
+      const h = root.querySelector(".js-tyres"); if (h) h.scrollIntoView({ block: "start", behavior: "smooth" });
+    };
+  }
+  // every step is a button: the driver picks the one he needs
   function tripCard(s) {
-    const t = s.trip, [k, label] = NEXT[t ? t.status : ""], at = t ? { rolling: t.rollAt, pickup: t.pickupAt, loaded: t.loadAt } : {};
-    return `<div class="card item lg-trip"><b>${t ? "Trip: " + esc(t.pickup) + (t.to ? " → " + esc(t.to) : "") : "Next trip"}</b>
-      <ol class="lg-steps">${[["rolling", "Rolling"], ["pickup", "At pickup"], ["loaded", "Loaded"], ["delivered", "Delivered"]].map(([n, l]) => `<li class="${at[n] ? "on" : ""}"><span>${l}</span><b>${at[n] ? L.clock(at[n]) : "–"}</b></li>`).join("")}</ol>
-      ${form && form.k === k ? "" : `<button type="button" class="btn btn-primary wide" data-form="${k}" ${t ? `data-id="${esc(t.id)}"` : ""}>${label}</button>`}</div>`;
+    const t = s.trip || {}, on = L.STEPS.filter((k) => t[L.AT[k]]), next = L.STEPS.find((k, i) => !t[L.AT[k]] && i > L.STEPS.indexOf(on[on.length - 1]));
+    return `<div class="card item lg-trip"><b>${s.trip ? "Trip: " + esc(t.pickup || t.from || "") + (t.to ? " → " + esc(t.to) : "") : "Next trip"}</b><p class="muted">Tap the step you are at.</p>
+      <div class="lg-steps">${L.STEPS.map((k) => `<button type="button" class="${t[L.AT[k]] ? "on" : k === next ? "next" : ""} ${form && form.k === k ? "sel" : ""}" data-form="${k}" ${s.trip ? `data-id="${esc(t.id)}"` : ""}><b>${STEP[k]}</b><span>${t[L.AT[k]] ? "✓ " + L.clock(t[L.AT[k]]) : "Tap"}</span></button>`).join("")}</div></div>`;
   }
   function line(e, v, lastOf) {
-    const x = e.rec, mine = lastOf === e && L.day(e.t) === L.day() && !(x.kind === "tyre" && x.job === "new");
-    return `<div class="dy-line"><time>${L.clock(e.t)}</time><div class="dy-ev ${e.icon}"><b>${esc(e.title)}</b>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}${v.waiting.has(x.id) ? `<small class="lg-wait">Waiting for signal</small>` : ""}${e.photos.length ? `<div class="dy-ph">${e.photos.map((p) => `<img src="${esc(p)}" alt="Photo" />`).join("")}</div>` : ""}</div><div class="dy-acts">${mine ? `<button type="button" class="js-del" data-id="${esc(x.id)}" data-n="${L.count(x)}" aria-label="Remove this entry">✕</button>` : ""}</div></div>`;
+    const x = e.rec, mine = (e.step || lastOf === e) && L.day(e.t) === L.day() && x.kind !== "check" && !(x.kind === "tyre" && x.job === "new");
+    return `<div class="dy-line"><time>${L.clock(e.t)}</time><div class="dy-ev ${e.icon}"><b>${esc(e.title)}</b>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}${v.waiting.has(x.id) ? `<small class="lg-wait">Waiting for signal</small>` : ""}${e.photos.length ? `<div class="dy-ph">${e.photos.map((p) => `<img src="${esc(p)}" alt="Photo" />`).join("")}</div>` : ""}</div><div class="dy-acts">${mine ? `<button type="button" class="js-del" data-id="${esc(x.id)}" data-n="${L.count(x)}" ${e.step ? `data-step="${e.step}" data-was="${esc(x[L.AT[e.step]])}"` : ""} aria-label="Remove this entry">✕</button>` : ""}</div></div>`;
   }
   function draw() {
     if (gone || !box.k) { root.innerHTML = `<h1>Daily log</h1><div class="card item" style="margin-top:14px"><p>${esc(gone || "Open this page from the link the office sent you on WhatsApp.")}</p></div>`; return; }
@@ -75,14 +110,15 @@
       <div class="card item" style="margin-top:14px"><b>Today so far</b>${s.events.length ? `<p class="muted">${s.trips} ${s.trips === 1 ? "trip" : "trips"} delivered${s.km ? " · " + L.km(s.km) : ""}${s.stopMs ? " · stopped " + L.span(s.stopMs) : ""}</p>` : ""}<div style="margin-top:6px">${s.events.map((e) => line(e, v, lastOf[e.rec.id])).join("") || `<p class="muted">Nothing filled in yet.</p>`}</div></div>
       ${s.events.length ? `<a class="btn btn-whatsapp wide lg-wa" href="https://wa.me/?text=${encodeURIComponent(L.report(st.truck.plate, st.drv.name, L.day(), s, "https://conacrewlogs.com/daily"))}" target="_blank" rel="noopener">Send today's report on WhatsApp</a>` : ""}
       <p class="lg-hint" style="margin-top:14px">The office sees what you save, and your location if you allow it.</p>`;
-    root.querySelectorAll("[data-form]").forEach((b) => { b.onclick = () => { const k = b.dataset.form, same = form && form.k === k && form.id === b.dataset.id; form = same ? null : { k, id: b.dataset.id }; msg = ""; if (form) here = locate(); draw(); const f = root.querySelector("form"); if (f) f.scrollIntoView({ block: "start", behavior: "smooth" }); }; });
+    root.querySelectorAll("[data-form]").forEach((b) => { b.onclick = () => { const k = b.dataset.form, same = form && form.k === k && form.id === b.dataset.id; form = same ? null : { k, id: b.dataset.id }; msg = ""; if (form && form.k !== "check") here = locate(); draw(); const f = root.querySelector(".dy-form"); if (f) f.scrollIntoView({ block: "start", behavior: "smooth" }); }; });
     const on = (q, fn) => root.querySelectorAll(q).forEach((b) => { b.onclick = () => fn(b); });
     on(".js-close", () => { form = null; draw(); });
     on(".js-drop", (b) => { box.queue = box.queue.filter((q) => q.body.at !== b.dataset.at); save(); draw(); });
+    on(".js-redo", (b) => { const t = view().s.trip; if (t) push({ op: "remove", id: t.id, step: b.dataset.step, was: t[L.AT[b.dataset.step]] }); here = locate(); });
     on(".js-move", (b) => push({ op: "move", id: b.dataset.id }));
-    on(".js-del", (b) => { if (b.textContent !== "Remove?") { b.textContent = "Remove?"; setTimeout(() => { b.textContent = "✕"; }, 4000); return; } push({ op: "remove", id: b.dataset.id, n: Number(b.dataset.n) }); });
+    on(".js-del", (b) => { if (b.textContent !== "Remove?") { b.textContent = "Remove?"; setTimeout(() => { b.textContent = "✕"; }, 4000); return; } push({ op: "remove", id: b.dataset.id, n: Number(b.dataset.n), step: b.dataset.step, was: b.dataset.was }); });
     const ty = root.querySelector(".js-tyre"); if (ty) ty.onchange = () => { root.querySelector(".js-new").hidden = ty.value !== "new"; };
-    const f = root.querySelector("form"); if (f) f.onsubmit = (ev) => { ev.preventDefault(); submit(f); };
+    const f = root.querySelector("form"); if (f && f.matches(".js-tyres")) bindTyres(f); else if (f) f.onsubmit = (ev) => { ev.preventDefault(); submit(f); };
   }
   function push(b) { box.queue.push({ body: { ...b, at: new Date().toISOString() } }); save(); msg = ""; draw(); flush(); }
   // the phone's place, if the driver allows it; never holds up a save for long
@@ -99,26 +135,32 @@
       img.onerror = () => ok(""); img.src = url;
     });
   }
+  const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, "0")).join("");
   async function submit(f) {
     const btn = f.querySelector("button.btn-primary"), err = f.querySelector(".lg-err"), k = form.k;
     const fail = (m) => { err.textContent = m; err.hidden = false; btn.disabled = false; btn.textContent = "Save"; };
     btn.disabled = true; btn.textContent = "Saving…"; err.hidden = true;
     const b = Object.fromEntries([...new FormData(f)].filter(([, v]) => typeof v === "string"));
     b.at = new Date().toISOString(); b.photos = {};
-    b.cid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, "0")).join("");
-    if (["pickup", "loaded", "delivered"].includes(k)) Object.assign(b, { op: "step", step: k, id: form.id });
+    b.cid = newId();
+    if (STEP[k]) Object.assign(b, { op: "step", step: k, id: form.id });
     else if (k === "update") Object.assign(b, { op: "update", id: form.id });
     else Object.assign(b, { op: "add", kind: k });
     for (const i of f.querySelectorAll(".js-shot")) if (i.files[0] && (k !== "tyre" || b.job === "new")) { const p = await shrink(i.files[0]); if (!p) return fail("That photo could not be used. Take it again."); b.photos[i.dataset.shot] = p; }
     b.gps = await Promise.race([here || locate(), new Promise((ok) => setTimeout(() => ok(null), 4000))]);
+    const m = await sendOne(b); if (m) return fail(m);
+    form = null; msg = box.queue.some((q) => q.body === b) ? "" : "Saved. The office can see it."; draw(); window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  // put one entry on the phone and send it; returns what is wrong, or nothing
+  async function sendOne(b) {
     // the same rules as the office, checked here so mistakes show even without signal
-    try { const v = view(); L.apply(v.db, v.who, JSON.parse(JSON.stringify(b)), Date.parse(b.at)); } catch (e) { return fail(e.message); }
+    try { const v = view(); L.apply(v.db, v.who, JSON.parse(JSON.stringify(b)), Date.parse(b.at)); } catch (e) { return e.message; }
     const q = { body: b };
     box.queue.push(q);
-    if (!save()) { box.queue.pop(); save(); return fail("This phone is full. Get signal so waiting entries can send, then try again."); }
+    if (!save()) { box.queue.pop(); save(); return "This phone is full. Get signal so waiting entries can send, then try again."; }
     await flush(true);
-    if (q.error) { box.queue = box.queue.filter((x) => x !== q); save(); return fail(q.error); }
-    form = null; msg = box.queue.includes(q) ? "" : "Saved. The office can see it."; draw(); window.scrollTo({ top: 0, behavior: "smooth" });
+    if (q.error) { box.queue = box.queue.filter((x) => x !== q); save(); return q.error; }
+    return "";
   }
   async function call(b) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
