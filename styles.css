@@ -1664,3 +1664,25 @@ a.mx-t { display: block; padding: 14px; color: inherit; text-decoration: none; }
 .dy-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
 .dy-pick .btn { min-width: 44px; }
 .desk-main > a.btn-whatsapp.wide { display: flex; align-items: center; justify-content: center; min-height: 48px; }
+.dy-ev { position: relative; padding-left: 14px; }
+.dy-ev::before { content: ""; position: absolute; left: 0; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: #8fa6bd; }
+.dy-ev.go::before, .dy-ev.done::before { background: #5fe0a4; } .dy-ev.stop::before, .dy-ev.fault::before { background: #ff8b7a; } .dy-ev.load::before, .dy-ev.tyre::before { background: var(--brand); }
+.dy-map { display: inline-block; font-size: 13px; color: #8fc1ff; padding: 6px 0; }
+.dy-legs { margin-top: 6px; }
+.dy-list { margin-top: 8px; }
+.dy-empty { margin-top: 12px; padding: 14px; border-radius: 12px; background: var(--surface-2); }
+.dy-empty p { margin-top: 4px; }
+.dy-alert { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--bad-soft); }
+.dy-alert p, .dy-alert small { overflow-wrap: anywhere; } .dy-alert small { color: var(--muted-c); } .dy-alert .btn { flex: none; }
+.dy-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+a.seg-btn { text-decoration: none; text-align: center; }
+.ty-nums { grid-template-columns: 1fr 1fr; }
+.ty-truck { display: grid; grid-template-columns: 1fr 1fr 48px 1fr 1fr; gap: 10px 5px; margin-top: 10px; align-items: center; }
+.ty-axle { font-style: normal; font-size: 12px; color: var(--muted-c); text-align: center; }
+.ty-axle.front { grid-column: span 3; }
+.ty-w { font: inherit; min-width: 0; min-height: 66px; padding: 6px 2px; border-radius: 12px; border: 1px solid #5fe0a4; background: var(--surface-2); color: var(--text); cursor: pointer; }
+.ty-w b { display: block; font-size: 14px; } .ty-w span { font-size: 11px; color: var(--muted-c); }
+.ty-w.none { border: 1px dashed var(--muted-c); } .ty-w.none b { color: var(--muted-c); font-weight: 600; }
+.ty-w.bad { border: 2px solid #ff8b7a; }
+.ty-spare { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; } .ty-spare .ty-w { width: 110px; }
+.ty-row { grid-template-columns: minmax(0, 1fr); }

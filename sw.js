@@ -1,10 +1,11 @@
-const CACHE = "conacrew-v264";
+const CACHE = "conacrew-v265";
 const SHELL = [
   "./index.html",
   "./app.html",
   "./daily.html",
   "./log.html",
   "./log.js",
+  "./daylog.js",
   "./styles.css",
   "./store.js",
   "./app.js",
