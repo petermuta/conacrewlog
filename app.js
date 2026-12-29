@@ -1647,7 +1647,7 @@ function viewTyres() {
   const wheels = P.slice(0, 12).filter(has).length, spare = has(DayLog.SPARE);
   const alerts = (DATA.dayLogs || []).filter((x) => x.truckId === t.id && ["tyre", "check"].includes(x.kind) && x.alert && !x.alertOk);
   const bad = new Set(alerts.flatMap((x) => (x.kind === "tyre" ? [x.position] : P.filter((p) => x.alert.includes(p + ":")))));
-  const w = (p) => { const s = get(p), n = tyKm(t, s); return `<button type="button" class="ty-w ${has(p) ? "" : "none"} ${bad.has(p) ? "bad" : ""}" data-typos="${p}" aria-label="${p}: ${has(p) ? esc(s.serial) : "not recorded"}"><b>${has(p) ? esc(s.serial.slice(-5)) : "Add"}</b><span>${has(p) ? (n ? n.toLocaleString("en-UG") + " km" : "&nbsp;") : "&nbsp;"}</span></button>`; };
+  const w = (p) => { const s = get(p), n = tyKm(t, s); return `<button type="button" class="ty-w ${has(p) ? "" : "none"} ${bad.has(p) ? "bad" : ""}" data-typos="${p}" aria-label="${p}: ${has(p) ? esc(s.serial) : "not recorded"}"><b>${has(p) ? esc(s.serial.slice(-4)) : "Add"}</b><span>${has(p) ? (n ? n.toLocaleString("en-UG") + " km" : "&nbsp;") : "&nbsp;"}</span></button>`; };
   const gone = P.flatMap((p) => ((get(p) || {}).history || []).map((h) => ({ ...h, pos: p }))).sort((a, b) => String(b.offOn).localeCompare(String(a.offOn)));
   const row = (a, b, c) => `<div class="dy-line ty-row"><div><b>${a}</b><small>${b}</small></div>${c || ""}</div>`;
   return `<h1>Tyres</h1>${dlSeg("tyres")}
@@ -1657,14 +1657,14 @@ function viewTyres() {
     <div class="card item" style="margin-top:12px"><p class="muted" style="text-align:center">Front of the truck</p>
       <div class="ty-truck">${[0, 2].map((i) => `${w(P[i])}<i class="ty-axle front">Front ${i / 2 + 1}</i>${w(P[i + 1])}`).join("")}${[4, 8].map((i) => `${w(P[i])}${w(P[i + 1])}<i class="ty-axle">Rear ${i / 4}</i>${w(P[i + 2])}${w(P[i + 3])}`).join("")}</div>
       <div class="ty-spare"><span>Spare</span>${w(DayLog.SPARE)}</div>
-      <p class="muted" style="margin-top:10px">Tap a wheel to add or change it. Each box shows the last 5 characters and the km the tyre has run.</p></div>
-    <div class="card item" style="margin-top:12px"><b>On the truck now</b><div style="margin-top:6px">${P.filter(has).map((p) => { const s = get(p), n = tyKm(t, s); return row(esc(s.serial), [p, s.brand, s.fittedOn ? "fitted " + DayLog.dayName(s.fittedOn) + " " + s.fittedOn.slice(0, 4) : "", n ? n.toLocaleString("en-UG") + " km run" : "", s.seenOn ? "last seen " + DayLog.dayName(s.seenOn) : ""].filter(Boolean).map(esc).join(" · ")); }).join("") || `<p class="muted">No serial numbers yet. Add them here, or ask the driver to use Read tyre serials on his page.</p>`}</div></div>
-    ${gone.length ? `<div class="card item" style="margin-top:12px"><b>Taken off</b><div style="margin-top:6px">${gone.map((h) => row(esc(h.serial), [h.pos, h.why, "off " + DayLog.dayName(h.offOn), h.ran ? "lasted " + h.ran.toLocaleString("en-UG") + " km" : ""].filter(Boolean).map(esc).join(" · "))).join("")}</div></div>` : ""}`;
+      <p class="muted" style="margin-top:10px">Tap a wheel to add or change it. Each box shows the last 4 characters and the km the tyre has run.</p></div>
+    <div class="card item" style="margin-top:12px"><b>On the truck now</b><div style="margin-top:6px">${P.filter(has).map((p) => { const s = get(p), n = tyKm(t, s); return row(`<span class="ty-no">${esc(DayLog.showSerial(s.serial))}</span>`, [p, s.brand, s.fittedOn ? "fitted " + DayLog.dayName(s.fittedOn) + " " + s.fittedOn.slice(0, 4) : "", n ? n.toLocaleString("en-UG") + " km run" : "", s.seenOn ? "last seen " + DayLog.dayName(s.seenOn) : ""].filter(Boolean).map(esc).join(" · ")); }).join("") || `<p class="muted">No serial numbers yet. Add them here, or ask the driver to use Tyre serials on his page. Once he submits one, only the office can change it.</p>`}</div></div>
+    ${gone.length ? `<div class="card item" style="margin-top:12px"><b>Taken off</b><div style="margin-top:6px">${gone.map((h) => row(`<span class="ty-no">${esc(DayLog.showSerial(h.serial))}</span>`, [h.pos, h.why, "off " + DayLog.dayName(h.offOn), h.ran ? "lasted " + h.ran.toLocaleString("en-UG") + " km" : ""].filter(Boolean).map(esc).join(" · "))).join("")}</div></div>` : ""}`;
 }
 function openTyre(truckId, pos) {
   const t = (DATA.trucks || []).find((x) => x.id === truckId), s = DayLog.slot(DATA, truckId, pos) || {}, has = !!s.serial;
   const inp = (l, n, a, v) => `<label class="lbl">${l}<input class="field" name="${n}" ${a || ""} value="${esc(v || "")}" /></label>`;
-  openSheet({ title: pos, sub: esc(t.plate) + (has ? " · now " + esc(s.serial) : " · not recorded"), submit: "Save",
+  openSheet({ title: pos, sub: esc(t.plate) + (has ? " · now " + esc(DayLog.showSerial(s.serial)) : " · not recorded"), submit: "Save",
     body: `${has ? `<label class="lbl">What do you want to do?<select class="field js-tydo" name="change"><option value="fix">Correct the details</option><option value="new">Record a different tyre</option><option value="swap">Swap with another wheel</option><option value="off">Tyre taken off, nothing fitted</option></select></label>` : ""}
       <div class="js-tyform">${inp("Serial number", "serial", 'autocapitalize="characters" autocomplete="off"', s.serial)}${inp("Brand", "brand", "", s.brand)}${inp("Date fitted", "fittedOn", `type="date" max="${ugandaDay()}"`, s.fittedOn)}${inp("Odometer when fitted (km)", "fittedKm", 'inputmode="numeric"', s.fittedKm)}</div>
       <div class="js-tyswap" hidden><label class="lbl">Swap with<select class="field" name="other">${DayLog.POS.filter((p) => p !== pos).map((p) => `<option>${p}</option>`).join("")}</select></label></div>
@@ -1683,7 +1683,7 @@ function bindDaily() {
   on("[data-dldate]", (b) => { sessionStorage.setItem("dlDate", b.dataset.dldate >= ugandaDay() ? "" : b.dataset.dldate); stay(); });
   on(".js-dlmove", (b) => act("close_day_log", { id: b.dataset.id }).catch(() => {}));
   on(".js-dlok", (b) => act("ok_day_alert", { id: b.dataset.id }).catch(() => {}));
-  on(".js-dldel", async (b) => { const x = (DATA.dayLogs || []).find((r) => r.id === b.dataset.id) || {}; if (await askYes(x.rollAt ? "Remove this whole trip from the daily log?" : "Remove this entry from the daily log?")) act("delete_day_log", { id: b.dataset.id }).catch(() => {}); });
+  on(".js-dldel", async (b) => { const x = (DATA.dayLogs || []).find((r) => r.id === b.dataset.id) || {}; if (await askYes(DayLog.isTrip(x) ? "Remove this whole trip from the daily log?" : "Remove this entry from the daily log?")) act("delete_day_log", { id: b.dataset.id }).catch(() => {}); });
   on(".js-dlfix", (b) => {
     const x = (DATA.dayLogs || []).find((r) => r.id === b.dataset.id); if (!x) return;
     openSheet({ title: "Repair update", sub: esc(x.plate + " · " + x.part), body: `<label class="lbl">How is the repair going?<select class="field" name="status">${DayLog.FAULT_STATUS.map((v) => `<option ${v === x.status ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="lbl">Note<textarea class="field" name="note" rows="3"></textarea></label><label class="lbl">Cost (UGX), if any<input class="field" name="costUgx" inputmode="numeric" /></label><p class="muted">The cost shows in the log only. Add it under Money too.</p>`, onSubmit: (fd) => act("update_fault", { id: x.id, ...fd }) });
