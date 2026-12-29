@@ -1603,26 +1603,42 @@ async function openMyLog() {
   window.__myLog = false;
 }
 // each driver's own link: opens the fill-in page with no sign-in
-let DL_KEYS = null, DL_ASKED = 0;
+let DL_KEYS = null, DL_ASKED = 0, DL_ERR = "";
 const DL_MENU = new Set(); // which "link" menus are open, kept while the page refreshes
 const dlDriverUrl = (id) => (DL_KEYS && DL_KEYS[id] ? "https://conacrewlogs.com/log#" + DL_KEYS[id] : "");
 async function loadLogLinks(reset) {
   if (!reset && (DL_KEYS || Date.now() - DL_ASKED < 20000)) return;
   DL_ASKED = Date.now();
-  const r = await pushCall("log_links", reset ? { reset } : {});
-  DL_KEYS = r.links || {};
+  try { DL_KEYS = (await pushCall("log_links", reset ? { reset } : {})).links || {}; DL_ERR = ""; }
+  catch (e) { if (reset) throw e; DL_ERR = navigator.onLine === false ? "No signal" : "Could not reach the office"; }
   if (/^#trucks-daily/.test(location.hash)) { const y = window.scrollY; route(); window.scrollTo(0, y); }
+}
+// the driver's own link, under every truck on every day; when it cannot be shown, it says why
+function dlLinkBox(t, drv, url, name, ask, s) {
+  if (!drv) return `<div class="dy-link"><p class="muted">No driver on this truck. Choose one under Trucks to get his link.</p></div>`;
+  if (!url) return `<div class="dy-link"><p class="muted">${DL_ERR ? esc(DL_ERR) + ". " : DL_KEYS ? "No link for " + esc(name) + " yet. " : "Getting " + esc(name) + "'s link…"}</p>${DL_ERR || DL_KEYS ? `<button type="button" class="btn btn-ghost btn-sm js-dlretry">Try again</button>` : ""}</div>`;
+  return `<div class="dy-link"><a class="btn btn-whatsapp wide" href="${esc(dlWaUrl(ask, drv.phone))}" target="_blank" rel="noopener">Send ${esc(name)} his link</a>
+    <details class="dy-menu" data-dlmenu="${esc(t.id)}" ${DL_MENU.has(t.id) ? "open" : ""}><summary>More for ${esc(name)}'s link</summary>
+      <button type="button" class="js-dlcopy" data-id="${esc(drv.id)}"><b>Copy the link</b><small>Paste it anywhere</small></button>
+      <a href="${esc(url)}" target="_blank" rel="noopener"><b>Open his page</b><small>See what he sees</small></a>
+      <button type="button" class="js-dlreset" data-id="${esc(drv.id)}" data-name="${esc(drv.name)}"><b>Make a new link</b><small>If his phone is lost. The old one stops working.</small></button></details></div>`;
 }
 const dlSeg = (on) => `<div class="seg" style="margin-top:14px"><a class="seg-btn ${on === "log" ? "on" : ""}" href="#trucks-daily">Daily log</a><a class="seg-btn ${on === "tyres" ? "on" : ""}" href="#trucks-tyres">Tyres</a></div>`;
 const dlAlerts = (list) => list.map((x) => `<div class="dy-alert"><div><b>Check this</b><p>${esc(x.alert)}</p><small>${esc(x.driverName)}, ${DayLog.dayName(x.date)} ${esc(x.time)}</small></div><button type="button" class="btn btn-ghost btn-sm js-dlok" data-id="${esc(x.id)}">Checked</button></div>`).join("");
 function dlDriver(t) { const live = liveDrivers(); return live.find((x) => x.id === t.assignedDriverId) || live.find((x) => x.assignedTruckId === t.id); }
+function dlStepPanel(t, truckId, tank) {
+  const open = String(DL_STEP[truckId] || ""), k = open.split(":").pop(), info = t.id && open === t.id + ":" + k ? DayLog.stepInfo(t, k, tank) : null;
+  if (!info) return "";
+  return `<div class="dy-info"><b>${{ rolling: "Rolling to pickup", pickup: "At pickup", loaded: "Loaded", delivered: "Delivered" }[k]}</b><dl>${info.rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${info.photo ? `<a href="${esc(info.photo)}" target="_blank" rel="noopener"><img src="${esc(info.photo)}" alt="Photo" /></a>` : ""}${info.gps ? `<a class="dy-map" href="https://www.google.com/maps?q=${info.gps.lat},${info.gps.lng}" target="_blank" rel="noopener">Where it was saved</a>` : ""}<p class="dy-tip">Tap the status again to close.</p></div>`;
+}
 // the four statuses of the trip, always on the office page, filled in or not
-function dlSteps(s, isToday) {
+const DL_STEP = {}; // which status is open under each truck, kept while the page refreshes
+function dlSteps(s, isToday, truckId, tank) {
   const trips = s.list.filter(DayLog.isTrip).sort((a, b) => String(b.at).localeCompare(String(a.at))), t = s.trip || trips[0] || {}, name = t.pickup || t.goTo || "pickup";
   const head = s.trip ? { rolling: "Rolling to " + name, pickup: "At " + name, loaded: "Loaded" + (t.cargo ? " with " + t.cargo : "") + ", on the way" }[t.status] : t.id ? (t.deliverAt ? "Delivered at " + t.to : "Trip not finished") : isToday ? "No trip started yet" : "No trip on this day";
   const last = DayLog.STEPS.filter((k) => t[DayLog.AT[k]]).pop();
   return `<div class="dy-trip"><p class="muted">${s.trip ? "Current trip" : t.id ? "Last trip" : "Trip"}</p><b>${esc(head)}</b>
-    <ol class="dy-steps">${[["rolling", "Rolling to pickup"], ["pickup", "At pickup"], ["loaded", "Loaded"], ["delivered", "Delivered"]].map(([k, l], i) => { const at = t[DayLog.AT[k]]; return `<li class="${at ? "on" : ""} ${s.trip && k === last ? "now" : ""}"><i>${at ? "✓" : i + 1}</i><span>${l}</span><b>${at ? DayLog.clock(at) : "–"}</b></li>`; }).join("")}</ol></div>`;
+    <ol class="dy-steps">${[["rolling", "Rolling to pickup"], ["pickup", "At pickup"], ["loaded", "Loaded"], ["delivered", "Delivered"]].map(([k, l], i) => { const at = t[DayLog.AT[k]]; const me = t.id + ":" + k, inner = `<i>${at ? "✓" : i + 1}</i><span>${l}</span><b>${at ? DayLog.clock(at) : "–"}</b>`; return `<li class="${at ? "on" : ""} ${s.trip && k === last ? "now" : ""} ${at && DL_STEP[truckId] === me ? "open" : ""}">${at ? `<button type="button" class="js-dlstep" data-truck="${esc(truckId)}" data-step="${esc(me)}" aria-expanded="${DL_STEP[truckId] === me}">${inner}</button>` : inner}</li>`; }).join("")}</ol>${dlStepPanel(t, truckId, tank) || (last ? `<p class="dy-tip">Tap a green status to see what the driver entered.</p>` : "")}</div>`;
 }
 // the office: every truck, live
 function viewDaily() {
@@ -1635,7 +1651,8 @@ function viewDaily() {
     const ask = `Hello ${name}, this is your daily log link for ${t.plate}. Open it every day and tap each thing as you do it: start rolling, arrived, loaded, delivered, stops and problems. No sign-in needed. Keep it to yourself: ${url || dlLink}`;
     const legs = [s.pickupKm ? DayLog.km(s.pickupKm) + " to pickups" : "", s.loadedKm ? DayLog.km(s.loadedKm) + " loaded" : ""].filter(Boolean).join(" · ");
     return `<div class="card item" style="margin-top:12px"><div class="row keep" style="align-items:center"><div><b>${esc(t.plate)}</b><p class="muted">${esc(drv ? drv.name : "No driver")}</p></div><span class="dy-state ${s.state[0]}">${esc(s.state[1])}</span></div>
-      ${dlSteps(s, isToday)}
+      ${dlSteps(s, isToday, t.id, tank)}
+      ${dlLinkBox(t, now, url, name, ask, s)}
       <div class="dy-nums"><div><span>Trips</span><b>${s.trips}</b></div><div><span>Km</span><b>${s.km || "–"}</b></div><div><span>Tonnes</span><b>${s.tonnes || "–"}</b></div><div><span>Fuel used</span><b>${s.usedL >= 1 ? DayLog.litres(s.usedL) : "–"}</b></div><div><span>Fuel left</span><b>${s.leftL !== null ? DayLog.litres(s.leftL) : "–"}</b></div><div><span>Stopped</span><b>${s.stopMs ? DayLog.span(s.stopMs) : "–"}</b></div></div>
       ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}${s.usedL >= 1 ? `<p class="muted dy-legs">Fuel is worked out from the km: 1 litre covers ${tank.rates.kmEmpty} km empty and ${tank.rates.kmLoaded} km loaded, plus 8% for idling and slow roads.</p>` : ""}${isToday && s.leftL === null ? `<p class="muted dy-legs">${Number(t.tankL) ? "Fuel left shows after the driver fills to the top once, or when you set it." : "To see the fuel left, set the tank size."}</p>` : ""}${isToday ? `<button type="button" class="btn btn-ghost btn-sm js-dlfuel" data-id="${esc(t.id)}" style="margin-top:8px">Set fuel</button>` : ""}
       ${dlAlerts(s.alerts)}
@@ -1644,12 +1661,7 @@ function viewDaily() {
       ${isToday ? `<div class="dy-mech"><div><b>Mechanical</b><p class="muted">${s.faults.length ? s.faults.length + (s.faults.length === 1 ? " problem open" : " problems open") : "No problem reported"}</p></div><button type="button" class="btn btn-ghost btn-sm js-dlfault" data-id="${esc(t.id)}">Report a problem</button></div>` : ""}
       ${s.events.length ? `<div class="dy-list">${dlLines(s)}</div>` : `<div class="dy-empty"><b>Nothing filled in${isToday ? " yet" : ""}</b>${isToday && now ? `<p class="muted">${esc(name)} opens his link and taps each step as it happens. It then shows here with the time, distance and photos.</p>` : ""}</div>`}
       <div class="dy-week" role="group" aria-label="Last 7 days">${week.map((w) => { const x = dlDay(t.id, "", w); return `<button type="button" class="dy-day ${x.trips ? "good" : x.events.length ? "bad" : ""} ${w === day ? "on" : ""}" data-dldate="${w}"><span>${DayLog.dayName(w).slice(0, 3)}</span><b>${x.trips || (x.events.length ? "0" : "–")}</b></button>`; }).join("")}</div>
-      ${s.events.length ? `<a class="btn btn-whatsapp wide dy-share" href="${esc(dlWaUrl(DayLog.report(t.plate, drv ? drv.name : "", day, { ...s, events: s.events.filter((e) => e.t) }, dlLink)))}" target="_blank" rel="noopener">Share this day on WhatsApp</a>` : ""}
-      ${isToday && url ? `<details class="dy-menu" data-dlmenu="${esc(t.id)}" ${DL_MENU.has(t.id) || !s.events.length ? "open" : ""}><summary>${esc(name)}'s page and link</summary>
-        ${now.phone ? `<a href="${esc(dlWaUrl(ask, now.phone))}" target="_blank" rel="noopener"><b>Send it on WhatsApp</b><small>To ${esc(now.phone)}</small></a>` : ""}
-        <a href="${esc(url)}" target="_blank" rel="noopener"><b>Open his page</b><small>See what he sees</small></a>
-        <button type="button" class="js-dlcopy" data-id="${esc(now.id)}"><b>Copy the link</b><small>Paste it anywhere</small></button>
-        <button type="button" class="js-dlreset" data-id="${esc(now.id)}" data-name="${esc(now.name)}"><b>Make a new link</b><small>If his phone is lost. The old one stops working.</small></button></details>` : ""}</div>`;
+      ${s.events.length ? `<a class="btn btn-whatsapp wide dy-share" href="${esc(dlWaUrl(DayLog.report(t.plate, drv ? drv.name : "", day, { ...s, events: s.events.filter((e) => e.t) }, dlLink)))}" target="_blank" rel="noopener">Share this day on WhatsApp</a>` : ""}</div>`;
   }).join("");
   return `<h1>Daily log</h1>${dlSeg("log")}<div class="dy-pick"><button type="button" class="btn btn-ghost" data-dldate="${shift(-1)}" aria-label="Day before">‹</button><b>${day === today ? "Today, " : ""}${DayLog.dayName(day)}</b><button type="button" class="btn btn-ghost" data-dldate="${shift(1)}" aria-label="Next day" ${day >= today ? "disabled" : ""}>›</button></div>
     <p class="muted" style="margin-top:8px">Uganda time. Updates by itself. The small boxes show trips on each of the last 7 days.</p>${cards || `<div class="card item" style="margin-top:12px">No trucks yet</div>`}`;
@@ -1717,6 +1729,8 @@ function bindDaily() {
   on("[data-tytruck]", (b) => { sessionStorage.setItem("tyTruck", b.dataset.tytruck); stay(); });
   on("[data-typos]", (b) => { const t = (DATA.trucks || []).find((x) => x.id === sessionStorage.getItem("tyTruck")) || DATA.trucks[0]; openTyre(t.id, b.dataset.typos); });
   if (/^#trucks-daily/.test(location.hash) && DATA.me.role === "admin") loadLogLinks().catch(() => {});
+  on(".js-dlstep", (b) => { const t = b.dataset.truck; DL_STEP[t] = DL_STEP[t] === b.dataset.step ? "" : b.dataset.step; stay(); });
+  on(".js-dlretry", () => { DL_ASKED = 0; DL_ERR = ""; DL_KEYS = null; stay(); });
   document.querySelectorAll("[data-dlmenu]").forEach((d) => { d.ontoggle = () => (d.open ? DL_MENU.add(d.dataset.dlmenu) : DL_MENU.delete(d.dataset.dlmenu)); });
   on(".js-dlcopy", (b) => navigator.clipboard.writeText(dlDriverUrl(b.dataset.id)).then(() => toast("Link copied"), () => toast("Could not copy. Use the WhatsApp button.")));
   on(".js-dlreset", async (b) => { if (await askYes(`Make a new link for ${b.dataset.name}? The old link stops working.`)) loadLogLinks(b.dataset.id).then(() => toast("New link ready. Send it to the driver."), (e) => toast(e.message || "Could not make a new link")); });

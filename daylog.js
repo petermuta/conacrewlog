@@ -391,6 +391,19 @@
     });
     return { by, days, left, km: last, rates: r };
   }
+  // everything the driver entered for one step, as label and value, for the tap-to-open panels
+  function stepInfo(x, k, tank) {
+    if (!isTrip(x) || !x[AT[k]]) return null;
+    const L = legs(x), f = tank && tank.by[x.id + ":" + k], gap = (a, b) => (x[a] && x[b] ? span(Date.parse(x[b]) - Date.parse(x[a])) : ""), rows = [["Time", dayName(day(x[AT[k]])) + ", " + clock(x[AT[k]])]], put = (l, v) => { if (v) rows.push([l, String(v)]); };
+    if (k === "rolling") { put("Going to", x.goTo || x.pickup); put("Leaving from", x.from); }
+    if (k === "pickup") { put("Pickup place", x.pickup); put("Km to the pickup", L.pickup ? km(L.pickup) : ""); put("Driving time", gap("rollAt", "pickupAt")); }
+    if (k === "loaded") { put("Material", x.cargo); put("Tonnes", x.tonnes ? x.tonnes + " t" : ""); put("Spare tyre", x.spare === "yes" ? "On the truck" : x.spare === "no" ? "NOT on the truck" : ""); put("Client", x.client); put("Loading time", gap("pickupAt", "loadAt")); }
+    if (k === "delivered") { put("Place", x.to); put("Received by", x.received); put("Km loaded", L.loaded ? km(L.loaded) : ""); put("Km for the whole trip", L.loaded && L.pickup ? km(L.loaded + L.pickup) : ""); put("Time from start", gap("rollAt", "deliverAt")); }
+    put("Fuel level", x[FUEL_AT[k]]); // older entries
+    if (f) { put("Fuel used since the last entry", f.used >= 1 ? "about " + litres(f.used) : ""); put("Fuel left", f.left !== null ? "about " + litres(f.left) : ""); }
+    put("Note", (x.notes || {})[k] || (k === "rolling" ? x.note : ""));
+    return { rows, photo: (x.photos || {})[k] || "", gps: (x.gps || {})[k] || (done(x)[0] === k ? (x.gps || {}).a : null) || null };
+  }
   // one truck (or one driver) on one Uganda day
   function dayOf(logs, d, now = Date.now(), tank = null) {
     const a = Date.parse(d + "T00:00:00+03:00"), z = a + 864e5, today = day(now), carry = (x) => ["stop", "fault"].includes(x.kind) || isTrip(x);
@@ -418,5 +431,5 @@
     return ["*" + plate + (name ? " · " + name : "") + "*", dayName(d), "", "Trips: " + s.trips + (s.tonnes ? " (" + s.tonnes + " t)" : ""), "Distance: " + (s.km ? km(s.km) + (s.loadedKm ? ", " + km(s.loadedKm) + " loaded" : "") : "not filled in"), "Fuel: " + (s.usedL >= 1 ? "about " + litres(s.usedL) + " used" : "not known yet") + (s.leftL !== null && s.leftL !== undefined ? ", about " + litres(s.leftL) + " left" : ""), "Stopped: " + (s.stopMs ? span(s.stopMs) : "none"),
       ...s.faults.map((x) => "Problem: " + x.part + " (" + x.status.toLowerCase() + ")"), "", ...s.events.map((e) => "• " + clock(e.t) + " " + e.title + (e.detail ? " (" + e.detail + ")" : "")), "", "Daily log: " + link].join("\n");
   }
-  globalThis.DayLog = { day, clock, span, km, num, dayName, REASONS, FUEL, FAULT_STATUS, TYRE_WHY, STEPS, POS, SPARE, norm, slot, tyreKm, showSerial, goodSerial, isTrip, AT, saveTyre, swapTyres, apply, addUpdate, events, count, dayOf, report, rates, fuelBook, litres, crow };
+  globalThis.DayLog = { day, clock, span, km, num, dayName, REASONS, FUEL, FAULT_STATUS, TYRE_WHY, STEPS, POS, SPARE, norm, slot, tyreKm, showSerial, goodSerial, isTrip, AT, saveTyre, swapTyres, apply, addUpdate, events, count, stepInfo, dayOf, report, rates, fuelBook, litres, crow };
 })();

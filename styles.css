@@ -1701,3 +1701,10 @@ a.seg-btn { text-decoration: none; text-align: center; }
 .dy-steps .on i { background: #1f9d61; border-color: #1f9d61; color: #fff; } .dy-steps .now i { box-shadow: 0 0 0 3px rgba(95,224,164,.35); }
 .dy-steps span { display: block; font-size: 12px; line-height: 1.25; color: var(--muted-c); min-height: 30px; padding: 0 2px; } .dy-steps b { font-size: 14px; font-variant-numeric: tabular-nums; }
 .dy-mech { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--surface-2); } .dy-mech .btn { flex: none; }
+.dy-steps button { font: inherit; color: inherit; width: 100%; padding: 0 0 8px; border: 0; background: transparent; cursor: pointer; }
+.dy-steps .open i { box-shadow: 0 0 0 3px #fff; } .dy-steps .open span { color: var(--text); }
+.dy-info { margin-top: 10px; padding: 14px; border-radius: 12px; background: var(--bg-deep); }
+.dy-info dl { margin: 8px 0 0; } .dy-info dl div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--line); } .dy-info dt { color: var(--muted-c); font-size: 14px; } .dy-info dd { margin: 0; font-weight: 700; font-size: 14px; text-align: right; overflow-wrap: anywhere; }
+.dy-info img { display: block; width: 96px; height: 96px; object-fit: cover; border-radius: 10px; margin-top: 10px; }
+.dy-tip { color: var(--muted-c); font-size: 12px; margin-top: 8px; text-align: center; }
+.dy-link { margin-top: 12px; } .dy-link .btn-whatsapp { display: flex; align-items: center; justify-content: center; min-height: 46px; } .dy-link .dy-menu { margin-top: 8px; }
