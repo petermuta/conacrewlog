@@ -1708,3 +1708,4 @@ a.seg-btn { text-decoration: none; text-align: center; }
 .dy-info img { display: block; width: 96px; height: 96px; object-fit: cover; border-radius: 10px; margin-top: 10px; }
 .dy-tip { color: var(--muted-c); font-size: 12px; margin-top: 8px; text-align: center; }
 .dy-link { margin-top: 12px; } .dy-link .btn-whatsapp { display: flex; align-items: center; justify-content: center; min-height: 46px; } .dy-link .dy-menu { margin-top: 8px; }
+@media (max-width: 340px) { .biz { gap: 0 !important; } .biz a { font-size: 13px !important; padding-left: 4px !important; padding-right: 4px !important; letter-spacing: 0 !important; min-width: 0; } }
