@@ -133,7 +133,9 @@
     const x = e.rec, mine = (e.step || lastOf === e) && L.day(e.t) === L.day() && x.kind !== "check" && !(x.kind === "tyre" && x.job === "new");
     return `<div class="dy-line"><time>${L.clock(e.t)}</time><div class="dy-ev ${e.icon}"><b>${esc(e.title)}</b>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}${v.waiting.has(x.id) ? `<small class="lg-wait">Waiting for signal</small>` : ""}${e.photos.length ? `<div class="dy-ph">${e.photos.map((p) => `<img src="${esc(p)}" alt="Photo" />`).join("")}</div>` : ""}</div><div class="dy-acts">${mine ? `<button type="button" class="js-del" data-id="${esc(x.id)}" data-n="${L.count(x)}" ${e.step ? `data-step="${e.step}" data-was="${esc(x[L.AT[e.step]])}"` : ""} aria-label="Remove this entry">✕</button>` : ""}</div></div>`;
   }
-  function draw() {
+  // a page that cannot be drawn from what is saved on the phone must still fetch the office copy
+  function draw() { try { paint(); } catch (e) { console.error(e); root.innerHTML = `<h1>Daily log</h1><p class="lg-note wait">Opening your daily log…</p>`; } }
+  function paint() {
     if (gone || !box.k) { root.innerHTML = `<h1>Daily log</h1><div class="card item" style="margin-top:14px"><p>${esc(gone || "Open this page from the link the office sent you on WhatsApp.")}</p></div>`; return; }
     if (!box.state) { root.innerHTML = `<h1>Daily log</h1><p class="lg-note wait">No signal yet. Your log opens when the phone is connected.</p>`; return; }
     const st = box.state, v0 = st.truck ? view() : null, s0 = v0 && v0.s;

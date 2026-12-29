@@ -131,13 +131,15 @@
   // An entry written later than it happened was not sent from that place, so it does not count: the next one picks up the distance.
   function autoKm(truck, gps, t, sent, legKm) {
     const last = truck.spot;
-    if (!gps || gps.acc > 1500 || Math.abs(sent - t) > 15 * 60e3 || (last && t < last.t - 60e3)) return 0;
+    // a phone outside East Africa is someone in the office looking at the page, not the truck
+    if (!gps || gps.lat < -12 || gps.lat > 13 || gps.lng < 24 || gps.lng > 48 || gps.acc > 1500 || Math.abs(sent - t) > 15 * 60e3 || (last && t < last.t - 60e3)) return 0;
     let base = Number(truck.odometerKm) || 1, leg = 0;
     if (last) {
       if (Math.round(last.km) === base) base = last.km;
       leg = legKm > 0 ? legKm : crow(last, gps) * 1.3;
       if (leg < 0.4) return Math.round(base); // standing still; the phone's location wanders a little
-      if (leg > 10 && leg / Math.max(0.02, (t - last.t) / 3600e3) > 140) return 0; // no truck does that: a wrong location
+      // no truck does that: one of the two locations is wrong. Start again from here without adding any km.
+      if (leg > 10 && leg / Math.max(0.02, (t - last.t) / 3600e3) > 140) { truck.spot = { lat: gps.lat, lng: gps.lng, t, km: base }; return 0; }
     }
     truck.spot = { lat: gps.lat, lng: gps.lng, t, km: base + leg };
     return Math.round(base + leg);
@@ -345,7 +347,7 @@
       return e;
     }
     if (x.kind === "stop") return [one({ t: at(x.startAt), icon: "stop", title: "Stopped: " + x.reason, detail: join(x.closedAt ? span(at(x.closedAt) - at(x.startAt)) + ", moving again " + clock(x.closedAt) : "still stopped, " + span(now - at(x.startAt)), x.place, x.note), km: x.odometerKm || 0, gps: g.a, photos: all })];
-    if (x.kind === "fault") return [one({ t: at(x.startAt), km: x.odometerKm || 0, icon: "fault", title: "Mechanical problem: " + x.part, detail: join(x.drive === "no" ? "truck cannot drive" : "truck can still drive", x.place, x.note), gps: g.a, photos: all })]
+    if (x.kind === "fault") return [one({ t: at(x.startAt), km: x.odometerKm || 0, icon: "fault", title: "Mechanical problem: " + x.part, detail: join(x.drive === "no" ? "truck cannot drive" : "truck can still drive", x.place, x.note, x.byOffice ? "reported by " + x.byOffice : ""), gps: g.a, photos: all })]
       .concat((x.updates || []).map((u) => one({ t: at(u.at), icon: u.status === "Fixed" ? "done" : "fault", title: x.part + ": " + u.status.toLowerCase(), detail: join(u.note, u.costUgx ? ugx(u.costUgx) : "", u.status === "Fixed" ? "took " + span(at(u.at) - at(x.startAt)) : "", u.by && u.by !== x.driverName ? "by " + u.by : ""), photos: u.photo ? [u.photo] : [] })));
     const base = { t: t0, km: x.odometerKm || 0, gps: g.a, photos: all }, odoText = x.odometerKm && !x.auto ? km(x.odometerKm) : "";
     if (x.kind === "trip") return [one({ ...base, icon: "done", title: (x.trips > 1 ? x.trips + " trips: " : "Trip: ") + x.from + " → " + x.to, detail: join(x.cargo, x.tonnes ? x.tonnes + " t" + (x.trips > 1 ? " a trip" : "") : "", x.client, x.note) })];

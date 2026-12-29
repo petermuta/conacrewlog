@@ -1692,3 +1692,12 @@ a.seg-btn { text-decoration: none; text-align: center; }
 .dy-menu summary { padding: 13px 14px; font-weight: 700; cursor: pointer; }
 .dy-menu a, .dy-menu button { display: block; width: 100%; box-sizing: border-box; font: inherit; text-align: left; padding: 11px 14px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-decoration: none; cursor: pointer; }
 .dy-menu b { display: block; font-size: 15px; } .dy-menu small { color: var(--muted-c); font-size: 13px; }
+.dy-trip { margin-top: 14px; padding: 14px 12px; border-radius: 14px; background: var(--surface-2); }
+.dy-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dy-steps li { position: relative; text-align: center; }
+.dy-steps li:not(:first-child)::before { content: ""; position: absolute; top: 14px; right: calc(50% + 17px); left: calc(-50% + 17px); height: 2px; background: var(--surface-3); }
+.dy-steps li.on:not(:first-child)::before { background: #1f9d61; }
+.dy-steps i { display: grid; place-items: center; width: 30px; height: 30px; margin: 0 auto 6px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--surface-3); font-style: normal; font-size: 13px; font-weight: 700; color: var(--muted-c); }
+.dy-steps .on i { background: #1f9d61; border-color: #1f9d61; color: #fff; } .dy-steps .now i { box-shadow: 0 0 0 3px rgba(95,224,164,.35); }
+.dy-steps span { display: block; font-size: 12px; line-height: 1.25; color: var(--muted-c); min-height: 30px; padding: 0 2px; } .dy-steps b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.dy-mech { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--surface-2); } .dy-mech .btn { flex: none; }
