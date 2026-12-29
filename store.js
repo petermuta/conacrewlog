@@ -505,7 +505,7 @@ function scopedDb(db, user) {
 
 function roleAllowedAction(role, action) {
   const map = {
-    admin: ["delete_day_log", "close_day_log", "update_fault", "ok_day_alert", "save_tyre", "swap_tyre", "clear_tyre", "delete_float_use", "delete_float", "settle_pay", "review_inspection", "repair_issue", "unshop_issue", "tidy_parts", "set_client_fuel", "make_per_trip", "edit_repair", "save_capital", "delete_capital", "delete_cash", "add_income", "set_invest", "add_trip", "undo_trip", "remove_trip", "approve_trip", "end_trips", "update_farm_work", "delete_farm_work", "update_pay", "delete_pay", "update_cane_sale", "remove_driver", "save_taxinfo", "save_client_tax", "set_efris", "save_load_costs", "quote_booking", "decline_booking", "note_booking", "booking_payment", "trash_booking", "restore_booking", "purge_booking", "seen_doc", "save_pricing", "save_payinfo", "trust_device", "untrust_device", "save_doc", "delete_doc", "review_fleet_task", "approve_device", "reject_device", "remove_device", "unlock_login", "finalize_request", "close_advance", "move_advance", "decline_advance", "save_login", "pay_worker", "save_pay_profile", "pay_stub", "create_job", "update_job", "add_contractor", "save_truck", "save_driver", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job", "restore_job", "purge_job", "log_fuel", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money", "decide_request", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense", "add_cash", "record_receipt", "send_float", "create_fleet_task", "update_fleet_task", "log_service", "report_issue", "reply_issue"],
+    admin: ["delete_day_log", "close_day_log", "update_fault", "ok_day_alert", "save_tyre", "swap_tyre", "clear_tyre", "set_fuel", "delete_float_use", "delete_float", "settle_pay", "review_inspection", "repair_issue", "unshop_issue", "tidy_parts", "set_client_fuel", "make_per_trip", "edit_repair", "save_capital", "delete_capital", "delete_cash", "add_income", "set_invest", "add_trip", "undo_trip", "remove_trip", "approve_trip", "end_trips", "update_farm_work", "delete_farm_work", "update_pay", "delete_pay", "update_cane_sale", "remove_driver", "save_taxinfo", "save_client_tax", "set_efris", "save_load_costs", "quote_booking", "decline_booking", "note_booking", "booking_payment", "trash_booking", "restore_booking", "purge_booking", "seen_doc", "save_pricing", "save_payinfo", "trust_device", "untrust_device", "save_doc", "delete_doc", "review_fleet_task", "approve_device", "reject_device", "remove_device", "unlock_login", "finalize_request", "close_advance", "move_advance", "decline_advance", "save_login", "pay_worker", "save_pay_profile", "pay_stub", "create_job", "update_job", "add_contractor", "save_truck", "save_driver", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job", "restore_job", "purge_job", "log_fuel", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money", "decide_request", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense", "add_cash", "record_receipt", "send_float", "create_fleet_task", "update_fleet_task", "log_service", "report_issue", "reply_issue"],
     driver: ["add_trip", "undo_trip", "remove_trip", "end_trips", "log_spend", "read_note", "save_doc", "delete_doc", "request_advance", "submit_inspect", "request_pay", "update_job", "log_fuel", "ack_fleet_task", "complete_fleet_task", "report_issue", "ack_float", "log_float_use", "log_trip_result", "create_job", "add_contractor", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job"],
     cane_manager: ["log_spend", "update_cane_sale", "save_doc", "delete_doc", "request_advance", "ack_float", "log_float_use", "log_direct_spend", "request_pay", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money"],
     passion_manager: ["update_farm_work", "delete_farm_work", "log_spend", "save_doc", "delete_doc", "request_advance", "ack_float", "log_float_use", "log_direct_spend", "request_pay", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense"],
@@ -806,6 +806,7 @@ function applyAction(db, user, body) {
     if (body.year) t.year = Number(body.year) || t.year;
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(body.fuelCheckedAt || ""))) t.fuelCheckedAt = body.fuelCheckedAt;
     if (body.loadedL100 !== undefined) t.loadedL100 = Math.min(90, Math.max(0, Number(body.loadedL100) || 0)) || "";
+    if (body.tankL !== undefined) t.tankL = Math.min(1500, Math.max(0, Number(body.tankL) || 0)) || "";
     if (body.emptyL100 !== undefined) t.emptyL100 = Math.min(90, Math.max(0, Number(body.emptyL100) || 0)) || "";
     if (body.odometerKm !== undefined && body.odometerKm !== "") t.odometerKm = Number(body.odometerKm) || 0;
     if (body.nextServiceKm !== undefined && body.nextServiceKm !== "") t.nextServiceKm = Number(body.nextServiceKm) || 0;
@@ -2067,6 +2068,15 @@ function applyAction(db, user, body) {
     if (action === "close_day_log" && rec.kind === "stop" && !rec.closedAt) rec.closedAt = new Date().toISOString();
     if (action === "ok_day_alert") rec.alertOk = user.name + ", " + ugandaDay();
     if (action === "update_fault") { DayLog.addUpdate(rec, { cid: uid("u"), status: body.status, note: body.note, costUgx: body.costUgx }, user.name, Date.now(), {}); rec.updates[rec.updates.length - 1].office = true; }
+  }
+  if (action === "set_fuel") {
+    const truck = db.trucks.find((t) => t.id === body.truckId), n = Number(String(body.litres).replace(/[^\d.]/g, "")), size = Number(String(body.tankL || "").replace(/[^\d.]/g, ""));
+    if (!truck) throw new Error("Truck not found");
+    if (size) truck.tankL = Math.min(1500, size);
+    if (String(body.litres || "").trim() !== "") {
+      if (!(n >= 0) || (Number(truck.tankL) && n > Number(truck.tankL))) throw new Error("Check the litres. They cannot be more than the tank holds.");
+      truck.fuelSet = { litres: Math.round(n), t: Date.now(), by: user.name };
+    } else if (!size) throw new Error("Enter the tank size or the litres");
   }
   if (["save_tyre", "swap_tyre", "clear_tyre"].includes(action)) {
     const truck = db.trucks.find((t) => t.id === body.truckId);

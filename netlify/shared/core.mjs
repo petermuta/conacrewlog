@@ -978,6 +978,24 @@ function logDriver(book, all, k) {
   const truck = (book.trucks || []).find((t) => t.id === drv.assignedTruckId) || (book.trucks || []).find((t) => t.assignedDriverId === drv.id) || null;
   return { drv, user, truck };
 }
+async function roadLeg(a, b) {
+  const lat = Number(b.lat), lng = Number(b.lng);
+  if (!a || !isFinite(lat) || !isFinite(lng)) return 0;
+  const line = DayLog.crow(a, { lat, lng });
+  if (line < 0.4 || line > 800) return 0;
+  try {
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${lng},${lat}?overview=false`, { signal: AbortSignal.timeout(4000) });
+    const km = r.ok ? (await r.json()).routes[0].distance / 1000 : 0;
+    return km >= line * 0.95 && km < line * 4 + 5 ? km : 0; // a place far from any mapped road gives a silly answer
+  } catch (e) { return 0; } // the straight line plus 30% is used instead
+}
+function tankToday(book, truck, today) {
+  const t = Date.parse(today + "T00:00:00+03:00"), before = { dayLogs: (book.dayLogs || []).filter((x) => x.truckId === truck.id && x.date < today), fuelLogs: (book.fuelLogs || []).filter((f) => f.date < today) };
+  // an overnight trip belongs to yesterday up to midnight and to today after it
+  const cut = before.dayLogs.map((x) => { const y = { ...x }; for (const k of ["pickup", "deliver", "load"]) if (y[k + "At"] && Date.parse(y[k + "At"]) >= t) { delete y[k + "At"]; delete y[{ pickup: "pickKm", deliver: "deliverKm", load: "loadKm" }[k]]; } return y; });
+  const f = DayLog.fuelBook({ dayLogs: cut, fuelLogs: before.fuelLogs }, truck, t - 1);
+  return { tank: { t, left: f.left, km: f.km }, fuel: (book.fuelLogs || []).filter((x) => x.truckId === truck.id && x.date === today).map((x) => ({ id: x.id, truckId: x.truckId, date: x.date, litres: x.litres })) };
+}
 function logState(book, { drv, truck }) {
   const today = DayLog.day(), mine = (book.dayLogs || []).filter((x) => x.driverId === drv.id);
   // the driver never sees the office's checks, or which serial number the office expects
@@ -986,7 +1004,9 @@ function logState(book, { drv, truck }) {
   const clean = ({ _u, _s, alert, alertOk, ...x }) => (x.kind === "check" ? { ...x, photos: {}, serials: Object.fromEntries(Object.entries(x.serials || {}).map(([p, v]) => [p, mask(v)])) } : x.kind === "tyre" && x.job === "new" ? { ...x, oldSerial: x.oldSerial && mask(x.oldSerial), newSerial: mask(x.newSerial) } : x);
   const last = mine.find((x) => x.kind === "trip");
   const open = (x) => (DayLog.isTrip(x) ? !x.deliverAt : ["stop", "fault"].includes(x.kind) && !x.closedAt);
-  return { drv: { id: drv.id, name: drv.name || "" }, truck: truck ? { id: truck.id, plate: truck.plate, odometerKm: truck.odometerKm || 0 } : null,
+  return { drv: { id: drv.id, name: drv.name || "" }, truck: truck ? { id: truck.id, plate: truck.plate, odometerKm: truck.odometerKm || 0, hp: truck.hp, emptyL100: truck.emptyL100, loadedL100: truck.loadedL100, tankL: truck.tankL, spot: truck.spot, fuelSet: truck.fuelSet } : null,
+    // where the tank stood before today, so the phone can work out litres even without signal
+    ...(truck ? tankToday(book, truck, today) : {}),
     logs: mine.filter((x) => x.date === today || open(x) || DayLog.events(x).some((e) => DayLog.day(e.t) === today)).map(clean),
     last: last ? { from: last.to || last.from, pickup: last.pickup || last.goTo || "", to: last.to, cargo: last.cargo, client: last.client } : null,
     tyres: truck ? (book.tyres || []).filter((s) => s.truckId === truck.id && s.serial).map((s) => ({ truckId: s.truckId, pos: s.pos, serial: mask(s.serial) })) : [] };
@@ -1005,6 +1025,9 @@ export async function handleLog(kv, { method, body }) {
   for (const v of Object.values(body.photos || {})) {
     if (v && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(v)) || v.length > 3e6)) return { status: 400, body: { error: "That photo could not be used. Take it again." } };
   }
+  // the road distance since this truck's last entry; looked up here, never taken from the phone
+  delete body.legKm;
+  if (body.gps && me.truck) body.legKm = await roadLeg(me.truck.spot, body.gps);
   let out = null, changed = false;
   try {
     await updateBook(kv, async (book) => {
