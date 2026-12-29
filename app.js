@@ -1592,7 +1592,7 @@ function dlDetail(x) {
   if (x.kind === "tyre" && (x.oldSerial || x.newSerial)) b.push([x.oldSerial && "old " + x.oldSerial, x.newSerial && "new " + x.newSerial].filter(Boolean).join(", "));
   if (x.kind === "repair" && x.place) b.push("at " + x.place);
   if (x.odometerKm) b.push(Number(x.odometerKm).toLocaleString("en-UG") + " km");
-  if (x.kind === "fuel" && x.station) b.push(x.station);
+  if (x.kind === "fuel") { if (x.litres && x.amountUgx) b.push(ugx(x.amountUgx)); if (x.station) b.push(x.station); if (x.via) b.push("not in Money yet"); }
   if (x.note && x.kind !== "other") b.push(x.note);
   return b.join(" · ");
 }
@@ -1671,6 +1671,16 @@ async function sendDayLog(form, fd) {
     toast(navigator.onLine === false ? "Saved on this phone. It sends when there is signal." : "Saved. The office can see it.");
   } catch (e) { sessionStorage.setItem("dlKind", kind); btn.disabled = false; btn.textContent = "Save"; }
 }
+// each driver's own link: opens the fill-in page with no sign-in
+let DL_KEYS = null, DL_ASKED = 0;
+const dlDriverUrl = (id) => (DL_KEYS && DL_KEYS[id] ? "https://conacrewlogs.com/log#" + DL_KEYS[id] : "");
+async function loadLogLinks(reset) {
+  if (!reset && (DL_KEYS || Date.now() - DL_ASKED < 20000)) return;
+  DL_ASKED = Date.now();
+  const r = await pushCall("log_links", reset ? { reset } : {});
+  DL_KEYS = r.links || {};
+  if (/^#trucks-daily/.test(location.hash)) { const y = window.scrollY; route(); window.scrollTo(0, y); }
+}
 // the office: every truck, live
 function viewDaily() {
   const today = ugandaDay(), pick = sessionStorage.getItem("dlDate") || today, day = pick > today ? today : pick;
@@ -1679,12 +1689,12 @@ function viewDaily() {
   const cards = (DATA.trucks || []).map((t) => {
     const d = dlDay(t.id, "", day), live = liveDrivers(), did = (d.rows.find((x) => x.driverId) || {}).driverId, drv = (did && (DATA.drivers || []).find((x) => x.id === did)) || live.find((x) => x.id === t.assignedDriverId) || live.find((x) => x.assignedTruckId === t.id);
     const state = d.open && day === today ? ["bad", d.open.reason] : d.end ? ["", "Day ended"] : d.start && d.start.safe === "no" && !d.trips ? ["bad", "Not safe"] : d.rows.length ? ["good", day === today ? "Working" : d.trips ? "Worked" : "No trips"] : ["", "No entry"];
-    const ask = `Hello ${(drv && drv.name || "").split(" ")[0]}, please fill in today's log for ${t.plate}: ${dlLink}`;
+    const ask = `Hello ${(drv && drv.name || "").split(" ")[0]}, this is your daily log link for ${t.plate}. Open it every day and fill in each thing you do. No sign-in needed. Keep it to yourself: ${dlDriverUrl(drv && drv.id) || dlLink}`;
     return `<div class="card item" style="margin-top:12px"><div class="row keep" style="align-items:center"><div><b>${esc(t.plate)}</b><p class="muted">${esc(drv ? drv.name : "No driver")}</p></div><span class="dy-state ${state[0]}">${esc(state[1])}</span></div>
       <div class="dy-nums"><div><span>Trips</span><b>${d.trips}</b></div><div><span>Tonnes</span><b>${Math.round(d.tonnes * 10) / 10 || "–"}</b></div><div><span>Km</span><b>${d.km || "–"}</b></div><div><span>Stopped</span><b>${d.stopMs ? dlSpan(d.stopMs) : "–"}</b></div></div>
       ${dlLines(d, false)}
       <div class="dy-week" role="group" aria-label="Last 7 days">${week.map((w) => { const x = dlDay(t.id, "", w); return `<button type="button" class="dy-day ${x.trips ? "good" : x.rows.length ? "bad" : ""} ${w === day ? "on" : ""}" data-dldate="${w}"><span>${dlDayName(w).slice(0, 3)}</span><b>${x.trips || (x.rows.length ? "0" : "–")}</b></button>`; }).join("")}</div>
-      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${d.rows.length ? `<a class="btn btn-whatsapp btn-sm" href="${esc(dlWaUrl(dlDayText(t.plate, drv ? drv.name : "", day, d)))}" target="_blank" rel="noopener">Share on WhatsApp</a>` : ""}${day === today && drv && drv.phone ? `<a class="btn btn-ghost btn-sm" href="${esc(dlWaUrl(ask, drv.phone))}" target="_blank" rel="noopener">Ask ${esc(drv.name.split(" ")[0])} on WhatsApp</a>` : ""}</div></div>`;
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${d.rows.length ? `<a class="btn btn-whatsapp btn-sm" href="${esc(dlWaUrl(dlDayText(t.plate, drv ? drv.name : "", day, d)))}" target="_blank" rel="noopener">Share on WhatsApp</a>` : ""}${day === today && drv && drv.phone ? `<a class="btn btn-ghost btn-sm" href="${esc(dlWaUrl(ask, drv.phone))}" target="_blank" rel="noopener">Send ${esc(drv.name.split(" ")[0])} the link</a>` : ""}${day === today && drv && dlDriverUrl(drv.id) ? `<button type="button" class="btn btn-ghost btn-sm js-dlcopy" data-id="${esc(drv.id)}">Copy link</button><button type="button" class="btn btn-ghost btn-sm js-dlreset" data-id="${esc(drv.id)}" data-name="${esc(drv.name)}">New link</button>` : ""}</div></div>`;
   }).join("");
   return `<h1>Daily log</h1><div class="dy-pick"><button type="button" class="btn btn-ghost" data-dldate="${shift(-1)}" aria-label="Day before">‹</button><b>${day === today ? "Today, " : ""}${dlDayName(day)}</b><button type="button" class="btn btn-ghost" data-dldate="${shift(1)}" aria-label="Next day" ${day >= today ? "disabled" : ""}>›</button></div>
     <p class="muted" style="margin-top:8px">Uganda time. Updates by itself while this page is open. The small boxes show trips on each of the last 7 days.</p>${cards || `<div class="card item" style="margin-top:12px">No trucks yet</div>`}`;
@@ -1696,6 +1706,9 @@ function bindDaily() {
   document.querySelectorAll(".js-dldel").forEach((b) => { b.onclick = async () => { if (await askYes("Remove this entry from the daily log?")) act("delete_day_log", { id: b.dataset.id }).catch(() => {}); }; });
   const ty = document.querySelector(".js-dltyre"); if (ty) ty.onchange = () => { document.querySelector(".js-dlnew").hidden = ty.value !== "new"; };
   const jb = document.querySelector(".js-dljob"); if (jb) jb.onchange = () => { const o = jb.selectedOptions[0]; if (!o.value) return; const f = jb.closest("form"); ["from", "to", "cargo", "client"].forEach((k) => { if (o.dataset[k]) f.elements[k].value = o.dataset[k]; }); };
+  if (/^#trucks-daily/.test(location.hash) && DATA.me.role === "admin") loadLogLinks().catch(() => {});
+  document.querySelectorAll(".js-dlcopy").forEach((b) => { b.onclick = () => navigator.clipboard.writeText(dlDriverUrl(b.dataset.id)).then(() => toast("Link copied"), () => toast("Could not copy. Use the WhatsApp button.")); });
+  document.querySelectorAll(".js-dlreset").forEach((b) => { b.onclick = async () => { if (await askYes(`Make a new link for ${b.dataset.name}? The old link stops working.`)) loadLogLinks(b.dataset.id).then(() => toast("New link ready. Send it to the driver."), (e) => toast(e.message || "Could not make a new link")); }; });
   // faster office updates while someone is watching this page
   if (!window.__dlPoll) window.__dlPoll = setInterval(() => { if (!document.hidden && /^#trucks-daily/.test(location.hash) && Conacrew.session()) Conacrew.syncNow(); }, 12000);
 }
