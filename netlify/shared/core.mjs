@@ -983,7 +983,7 @@ function logState(book, { drv, truck }) {
   // the driver never sees the office's checks, or which serial number the office expects
   // a recorded serial is locked: the driver sees its last 4 characters, the office sees it all
   const mask = (s) => "••••" + String(s).slice(-4);
-  const clean = ({ _u, _s, alert, alertOk, ...x }) => (x.kind === "check" ? { ...x, photos: {}, serials: Object.fromEntries(Object.entries(x.serials || {}).map(([p, v]) => [p, mask(v)])) } : x);
+  const clean = ({ _u, _s, alert, alertOk, ...x }) => (x.kind === "check" ? { ...x, photos: {}, serials: Object.fromEntries(Object.entries(x.serials || {}).map(([p, v]) => [p, mask(v)])) } : x.kind === "tyre" && x.job === "new" ? { ...x, oldSerial: x.oldSerial && mask(x.oldSerial), newSerial: mask(x.newSerial) } : x);
   const last = mine.find((x) => x.kind === "trip");
   const open = (x) => (DayLog.isTrip(x) ? !x.deliverAt : ["stop", "fault"].includes(x.kind) && !x.closedAt);
   return { drv: { id: drv.id, name: drv.name || "" }, truck: truck ? { id: truck.id, plate: truck.plate, odometerKm: truck.odometerKm || 0 } : null,
