@@ -1,7 +1,8 @@
-const CACHE = "conacrew-v262";
+const CACHE = "conacrew-v263";
 const SHELL = [
   "./index.html",
   "./app.html",
+  "./daily.html",
   "./styles.css",
   "./store.js",
   "./app.js",

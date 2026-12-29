@@ -50,6 +50,9 @@ function ensureRoster(db) {
 }
 // ---- dates: every record keeps the date it happened (default today, never in the future) ----
 function todayStr() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+// the team works on Uganda time, wherever the phone reading it is
+function ugandaDay(at) { return new Date((at ? new Date(at).getTime() : Date.now()) + 3 * 3600e3).toISOString().slice(0, 10); }
+function ugandaClock(at) { return new Date((at ? new Date(at).getTime() : Date.now()) + 3 * 3600e3).toISOString().slice(11, 16); }
 function dayOf(body, key) {
   const v = String((body && body[key || "date"]) || "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return todayStr();
@@ -403,6 +406,7 @@ function scopedDb(db, user) {
       caneExpenses: db.caneExpenses || [],
       moneyRequests: db.moneyRequests || [],
       statement: statement(db),
+      dayLogs: db.dayLogs || [],
       fleetTasks: db.fleetTasks || [],
       issues: db.issues || [],
       services: db.services || [],
@@ -451,6 +455,7 @@ function scopedDb(db, user) {
       cargoTypes: db.cargoTypes || [],
       dieselDefaultUgx: db.dieselDefaultUgx,
       inspections: (db.inspections || []).filter((x) => x.driverId === myId),
+      dayLogs: (db.dayLogs || []).filter((x) => x.driverId === myId),
       fleetTasks: (db.fleetTasks || []).filter((t) => t.driverId === myId),
       issues: (db.issues || []).filter((i) => i.driverId === myId).map(({ repair, ...i }) => (repair ? { ...i, repair: { date: repair.date } } : i)),
       notifications: (db.notifications || []).filter((n) => n.toDriverId === myId && n.status !== "cleared"),
@@ -499,8 +504,8 @@ function scopedDb(db, user) {
 
 function roleAllowedAction(role, action) {
   const map = {
-    admin: ["delete_float_use", "delete_float", "settle_pay", "review_inspection", "repair_issue", "unshop_issue", "tidy_parts", "set_client_fuel", "make_per_trip", "edit_repair", "save_capital", "delete_capital", "delete_cash", "add_income", "set_invest", "add_trip", "undo_trip", "remove_trip", "approve_trip", "end_trips", "update_farm_work", "delete_farm_work", "update_pay", "delete_pay", "update_cane_sale", "remove_driver", "save_taxinfo", "save_client_tax", "set_efris", "save_load_costs", "quote_booking", "decline_booking", "note_booking", "booking_payment", "trash_booking", "restore_booking", "purge_booking", "seen_doc", "save_pricing", "save_payinfo", "trust_device", "untrust_device", "save_doc", "delete_doc", "review_fleet_task", "approve_device", "reject_device", "remove_device", "unlock_login", "finalize_request", "close_advance", "move_advance", "decline_advance", "save_login", "pay_worker", "save_pay_profile", "pay_stub", "create_job", "update_job", "add_contractor", "save_truck", "save_driver", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job", "restore_job", "purge_job", "log_fuel", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money", "decide_request", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense", "add_cash", "record_receipt", "send_float", "create_fleet_task", "update_fleet_task", "log_service", "report_issue", "reply_issue"],
-    driver: ["add_trip", "undo_trip", "remove_trip", "end_trips", "log_spend", "read_note", "save_doc", "delete_doc", "request_advance", "submit_inspect", "request_pay", "update_job", "log_fuel", "ack_fleet_task", "complete_fleet_task", "report_issue", "ack_float", "log_float_use", "log_trip_result", "create_job", "add_contractor", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job"],
+    admin: ["delete_day_log", "close_day_log", "delete_float_use", "delete_float", "settle_pay", "review_inspection", "repair_issue", "unshop_issue", "tidy_parts", "set_client_fuel", "make_per_trip", "edit_repair", "save_capital", "delete_capital", "delete_cash", "add_income", "set_invest", "add_trip", "undo_trip", "remove_trip", "approve_trip", "end_trips", "update_farm_work", "delete_farm_work", "update_pay", "delete_pay", "update_cane_sale", "remove_driver", "save_taxinfo", "save_client_tax", "set_efris", "save_load_costs", "quote_booking", "decline_booking", "note_booking", "booking_payment", "trash_booking", "restore_booking", "purge_booking", "seen_doc", "save_pricing", "save_payinfo", "trust_device", "untrust_device", "save_doc", "delete_doc", "review_fleet_task", "approve_device", "reject_device", "remove_device", "unlock_login", "finalize_request", "close_advance", "move_advance", "decline_advance", "save_login", "pay_worker", "save_pay_profile", "pay_stub", "create_job", "update_job", "add_contractor", "save_truck", "save_driver", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job", "restore_job", "purge_job", "log_fuel", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money", "decide_request", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense", "add_cash", "record_receipt", "send_float", "create_fleet_task", "update_fleet_task", "log_service", "report_issue", "reply_issue"],
+    driver: ["add_day_log", "close_day_log", "delete_day_log", "add_trip", "undo_trip", "remove_trip", "end_trips", "log_spend", "read_note", "save_doc", "delete_doc", "request_advance", "submit_inspect", "request_pay", "update_job", "log_fuel", "ack_fleet_task", "complete_fleet_task", "report_issue", "ack_float", "log_float_use", "log_trip_result", "create_job", "add_contractor", "mark_job_paid", "log_scale", "log_invoice", "add_cargo_type", "trash_job"],
     cane_manager: ["log_spend", "update_cane_sale", "save_doc", "delete_doc", "request_advance", "ack_float", "log_float_use", "log_direct_spend", "request_pay", "create_cane_buy", "update_cane_buy", "record_mill", "pay_seller", "create_cane_sale", "log_cane_expense", "request_money"],
     passion_manager: ["update_farm_work", "delete_farm_work", "log_spend", "save_doc", "delete_doc", "request_advance", "ack_float", "log_float_use", "log_direct_spend", "request_pay", "log_harvest", "add_field_log", "log_farm_work", "create_fruit_sale", "record_sale_pay", "record_sale_expense"],
   };
@@ -2050,6 +2055,67 @@ function applyAction(db, user, body) {
         note: "Service " + truck.plate,
         refId: rec.id,
       });
+    }
+  }
+
+  // ---- daily log: one record for each thing a driver does (no money is recorded here) ----
+  if (action === "add_day_log") {
+    const drv = db.drivers.find((d) => d.id === user.driverId);
+    const truck = drv && db.trucks.find((t) => t.id === drv.assignedTruckId);
+    if (!truck) throw new Error("No truck is linked to your login. Ask the office.");
+    if (!db.dayLogs) db.dayLogs = [];
+    const kinds = ["start", "trip", "stop", "tyre", "repair", "other", "end"];
+    const kind = kinds.includes(body.kind) ? body.kind : "";
+    if (!kind) throw new Error("Choose what you are doing");
+    const txt = (v, n) => String(v == null ? "" : v).trim().slice(0, n || 120);
+    const num = (v) => Math.max(0, Number(String(v == null ? "" : v).replace(/[^\d.]/g, "")) || 0);
+    const clock = (v) => (/^\d{2}:\d{2}$/.test(String(v || "")) ? String(v) : "");
+    const today = ugandaDay();
+    const mine = db.dayLogs.filter((x) => x.driverId === drv.id && x.date === today);
+    const rec = { id: uid("dl"), date: today, at: new Date().toISOString(), kind, driverId: drv.id, driverName: drv.name || user.name, truckId: truck.id, plate: truck.plate, time: clock(body.time) || ugandaClock(), note: txt(body.note, 400), photos: {} };
+    Object.entries(body.photos || {}).slice(0, 3).forEach(([k, v]) => { if (v) rec.photos[txt(k, 12)] = v; });
+    if (kind === "start" || kind === "end") {
+      if (mine.some((x) => x.kind === kind)) throw new Error(kind === "start" ? "You already started today." : "You already ended today.");
+      rec.odometerKm = Math.round(num(body.odometerKm));
+      if (!rec.odometerKm) throw new Error("Enter the odometer (km)");
+      const st = mine.find((x) => x.kind === "start");
+      if (kind === "end" && st && rec.odometerKm < st.odometerKm) throw new Error("The odometer is lower than this morning (" + st.odometerKm + " km). Check it.");
+      if (kind === "start") { rec.safe = body.safe === "yes" ? "yes" : body.safe === "no" ? "no" : ""; if (!rec.safe) throw new Error("Say if the truck is safe to drive"); if (rec.safe === "no" && !rec.note) throw new Error("Write what is wrong with the truck"); }
+      if (rec.odometerKm > (truck.odometerKm || 0)) truck.odometerKm = rec.odometerKm;
+    }
+    if (kind === "trip") {
+      rec.from = txt(body.from, 80); rec.to = txt(body.to, 80); rec.cargo = txt(body.cargo, 60);
+      rec.tonnes = num(body.tonnes); rec.trips = Math.min(20, Math.max(1, Math.round(num(body.trips)) || 1)); rec.client = txt(body.client, 80);
+      if (!rec.from || !rec.to) throw new Error("Enter where the trip started and ended");
+      const job = body.jobId && db.jobs.find((j) => j.id === body.jobId && j.driverId === drv.id);
+      if (job) { rec.jobId = job.id; rec.jobCode = job.code || ""; }
+    }
+    if (kind === "stop") {
+      rec.reason = txt(body.reason, 40);
+      if (!rec.reason) throw new Error("Choose why the truck stopped");
+      if (mine.concat(db.dayLogs.filter((x) => x.driverId === drv.id)).some((x) => x.kind === "stop" && !x.closedAt)) throw new Error("The truck is already marked as stopped. Tap Moving again first.");
+      rec.startAt = new Date(today + "T" + rec.time + ":00+03:00").toISOString();
+      if (Date.parse(rec.startAt) > Date.now() + 60e3) throw new Error("The stop time is in the future. Check it.");
+    }
+    if (kind === "tyre") {
+      rec.job = body.job === "new" ? "new" : "puncture";
+      rec.position = txt(body.position, 40);
+      if (!rec.position) throw new Error("Choose the tyre position");
+      rec.oldSerial = txt(body.oldSerial, 40); rec.newSerial = txt(body.newSerial, 40);
+      if (rec.job === "new" && (!rec.oldSerial || !rec.newSerial)) throw new Error("Enter both tyre serial numbers");
+      if (rec.job === "new" && (!rec.photos.old || !rec.photos.new)) throw new Error("Add a photo of the old tyre and the new tyre");
+    }
+    if (kind === "repair") { rec.part = txt(body.part, 80); rec.place = txt(body.place, 80); if (!rec.part) throw new Error("Enter what was repaired"); }
+    if (kind === "other" && !rec.note) throw new Error("Write what you are doing");
+    db.dayLogs.unshift(rec);
+  }
+  if (action === "close_day_log" || action === "delete_day_log") {
+    const rec = (db.dayLogs || []).find((x) => x.id === body.id);
+    if (!rec || (user.role === "driver" && rec.driverId !== user.driverId)) throw new Error("No access");
+    if (action === "close_day_log") { if (rec.kind === "stop" && !rec.closedAt) rec.closedAt = new Date().toISOString(); }
+    else {
+      if (user.role === "driver" && rec.date !== ugandaDay()) throw new Error("Only today's entries can be removed. Ask the office.");
+      db.dayLogs = db.dayLogs.filter((x) => x.id !== rec.id);
     }
   }
 

@@ -152,6 +152,7 @@ const NAV = {
   ],
   driver: [
     ["#drive", "Desk"],
+    ["#drive-day", "Today"],
     ["#drive-jobs", "Loads"],
     ["#drive-paid", "Paid loads"],
     ["#drive-pay", "My pay"],
@@ -186,8 +187,8 @@ const PAGES = {
 };
 function setupNav() {}
 const ALLOWED = {
-  admin: ["home", "today", "trucks", "trucks-todo", "trucks-book", "trucks-jobs", "trucks-paid", "trucks-work", "trucks-inspect", "trucks-new", "trucks-trash", "trucks-issues", "trucks-profit", "trucks-loadprofit", "cane-profit", "passion-profit", "trucks-drivers", "truck-id", "cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "passion", "field", "passion-sell", "money", "money-fleet", "money-cane", "money-passion", "money-spend", "money-tx", "money-adv", "money-pay", "money-tax", "money-capital", "money-owed", "money-profit", "team", "trucks-spend", "passion-spend", "trucks-docs", "cane-docs", "passion-docs", "team-live"],
-  driver: ["drive", "drive-money", "drive-tasks", "drive-task", "drive-report", "drive-jobs", "drive-paid", "drive-pay", "drive-fuel", "drive-docs"],
+  admin: ["home", "today", "trucks", "trucks-daily", "trucks-todo", "trucks-book", "trucks-jobs", "trucks-paid", "trucks-work", "trucks-inspect", "trucks-new", "trucks-trash", "trucks-issues", "trucks-profit", "trucks-loadprofit", "cane-profit", "passion-profit", "trucks-drivers", "truck-id", "cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "passion", "field", "passion-sell", "money", "money-fleet", "money-cane", "money-passion", "money-spend", "money-tx", "money-adv", "money-pay", "money-tax", "money-capital", "money-owed", "money-profit", "team", "trucks-spend", "passion-spend", "trucks-docs", "cane-docs", "passion-docs", "team-live"],
+  driver: ["drive", "drive-day", "drive-money", "drive-tasks", "drive-task", "drive-report", "drive-jobs", "drive-paid", "drive-pay", "drive-fuel", "drive-docs"],
   cane_manager: ["cane-cal", "cane", "cane-new", "cane-id", "cane-sell", "cane-spend", "cane-docs", "cane-pay"],
   passion_manager: ["passion-cal", "passion", "field", "passion-sell", "passion-spend", "passion-docs", "passion-pay"],
 };
@@ -221,6 +222,8 @@ async function boot() {
   };
   $("#refresh").onclick = () => location.reload();
   if (sessionStorage.getItem("land")) sessionStorage.removeItem("land");
+  // came from the /daily link (WhatsApp): open the log after signing in
+  try { if (localStorage.getItem("conacrew.next") === "daily") { localStorage.removeItem("conacrew.next"); if (DATA.me.role === "driver") location.hash = "drive-day"; if (DATA.me.role === "admin") location.hash = "trucks-daily"; } } catch (e) {}
   if (DATA.me.role !== "admin" && !hash().startsWith(defaultHash())) location.hash = defaultHash();
   route();
   if (DATA.me.role === "driver" && !DATA.viewingAs) startLiveWatch(); // never send the admin's location as a truck's
@@ -326,6 +329,7 @@ function route() {
     "passion-cal": viewCal,
     trucks: viewTrucks,
     "trucks-jobs": viewTruckJobs,
+    "trucks-daily": viewDaily,
     "trucks-paid": viewPaidJobs,
     "trucks-work": viewTruckWork,
     "trucks-inspect": viewInspectReport,
@@ -344,6 +348,7 @@ function route() {
     "drive-money": () => viewDrive("drive-money"),
     "drive-tasks": () => viewDrive("drive-tasks"),
     "drive-report": () => viewDrive("drive-report"),
+    "drive-day": () => viewDrive("drive-day"),
     "drive-jobs": () => viewDrive("drive-jobs"),
     "drive-paid": () => viewDrive("drive-paid"),
     "drive-pay": () => viewDrive("drive-pay"),
@@ -387,6 +392,8 @@ function route() {
     "passion-cal": "passion",
     trucks: "trucks",
     "trucks-jobs": "trucks",
+    "trucks-daily": "trucks",
+    "drive-day": "drive",
     "trucks-paid": "trucks",
     "trucks-work": "trucks",
     "trucks-inspect": "trucks",
@@ -482,7 +489,7 @@ function bizBar() {
   const work = (DATA.fleetTasks || []).filter((t) => t.status === "done").length, iss = issuesWaiting(), pay = payWaiting(), phones = DATA.me.assistant ? 0 : phonesWaiting();
   const biz = h.startsWith("#truck") ? "fleet" : h.startsWith("#cane") ? "cane" : h.startsWith("#passion") || h.startsWith("#field") ? "passion" : h.startsWith("#money") ? "money" : "home";
   const subs = {
-    fleet: [["#trucks-jobs", "Loads", bookingsWaiting().length], ["#trucks", "Trucks", (DATA.inspections || []).filter(inspNeedsAction).length], ["#trucks-todo", "To do", work + iss], ["#trucks-docs", "Docs", docsWaiting("trucking")]],
+    fleet: [["#trucks-daily", "Daily"], ["#trucks-jobs", "Loads", bookingsWaiting().length], ["#trucks", "Trucks", (DATA.inspections || []).filter(inspNeedsAction).length], ["#trucks-todo", "To do", work + iss], ["#trucks-docs", "Docs", docsWaiting("trucking")]],
     cane: [["#cane", "Board"], ["#cane-new", "New buy"], ["#cane-sell", "Sell"], ["#cane-docs", "Docs", docsWaiting("sugarcane")]],
     passion: [["#passion", "Blocks"], ["#field", "Work"], ["#passion-sell", "Sell"], ["#passion-docs", "Docs", docsWaiting("passion")]],
     money: [],
@@ -523,6 +530,7 @@ function fleetOn(h) {
   if (["trucks-jobs", "trucks-book", "trucks-trash", "trucks-new", "trucks-paid", "trucks-bookload"].includes(n)) return "#trucks-jobs";
   if (["trucks-todo", "trucks-work", "trucks-issues"].includes(n)) return "#trucks-todo";
   if (n === "trucks-docs") return "#trucks-docs";
+  if (n === "trucks-daily") return "#trucks-daily";
   return "#trucks";
 }
 // Phones: the pages of a section in one drop-down instead of a row of buttons
@@ -1559,6 +1567,139 @@ function viewNewJob() {
     </form>`;
 }
 
+// ───────────── Daily log: drivers fill in each activity; the office watches it live ─────────────
+function dlNames() { return { start: "Start day", trip: "Trip", stop: "Stopped", tyre: "Tyre", repair: "Repair", other: "Other", end: "End day" }; }
+function dlReasons() { return ["Breakdown", "Waiting on tyre", "No job", "Waiting to load or offload", "Waiting for payment", "Weighbridge or police", "Rain or bad road", "Rest", "Other"]; }
+function dlTyrePos() { const side = (n) => [n + " left", n + " right"], dual = (n) => [n + " left outer", n + " left inner", n + " right inner", n + " right outer"]; return [...side("Front 1"), ...side("Front 2"), ...dual("Rear 1"), ...dual("Rear 2"), "Spare"]; }
+const dlLink = "https://conacrewlogs.com/daily";
+function dlSpan(ms) { const m = Math.max(0, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d ? d + "d " + h + "h" : h ? h + "h " + (m % 60) + "m" : m + "m"; }
+// stopped minutes that fall inside one Uganda day
+function dlStopMs(x, day) { const a = Date.parse(day + "T00:00:00+03:00"), s = Math.max(a, Date.parse(x.startAt)), e = Math.min(a + 864e5, x.closedAt ? Date.parse(x.closedAt) : Date.now()); return Math.max(0, e - s); }
+function dlTitle(x) {
+  if (x.kind === "trip") return (x.trips > 1 ? x.trips + " trips: " : "Trip: ") + x.from + " → " + x.to;
+  if (x.kind === "stop") return "Stopped: " + x.reason;
+  if (x.kind === "tyre") return (x.job === "new" ? "New tyre: " : "Puncture fixed: ") + x.position;
+  if (x.kind === "repair") return "Repair: " + x.part;
+  if (x.kind === "start") return "Started the day" + (x.safe === "no" ? " (truck NOT safe)" : "");
+  if (x.kind === "end") return "Ended the day";
+  if (x.kind === "fuel") return "Fuel: " + (x.litres ? x.litres + " L" : ugx(x.amountUgx));
+  return x.note || "Other";
+}
+function dlDetail(x) {
+  const b = [];
+  if (x.kind === "trip") { if (x.cargo) b.push(x.cargo); if (x.tonnes) b.push(x.tonnes + " t" + (x.trips > 1 ? " a trip" : "")); if (x.client) b.push(x.client); if (x.jobCode) b.push(x.jobCode); }
+  if (x.kind === "stop") b.push(x.closedAt ? "for " + dlSpan(Date.parse(x.closedAt) - Date.parse(x.startAt)) : "still stopped, " + dlSpan(Date.now() - Date.parse(x.startAt)));
+  if (x.kind === "tyre" && (x.oldSerial || x.newSerial)) b.push([x.oldSerial && "old " + x.oldSerial, x.newSerial && "new " + x.newSerial].filter(Boolean).join(", "));
+  if (x.kind === "repair" && x.place) b.push("at " + x.place);
+  if (x.odometerKm) b.push(Number(x.odometerKm).toLocaleString("en-UG") + " km");
+  if (x.kind === "fuel" && x.station) b.push(x.station);
+  if (x.note && x.kind !== "other") b.push(x.note);
+  return b.join(" · ");
+}
+// one day for one truck, oldest first; fuel comes from the Fuel page so nobody types it twice
+function dlDay(truckId, driverId, day) {
+  const same = (x) => (truckId ? x.truckId === truckId : x.driverId === driverId);
+  const list = (DATA.dayLogs || []).filter((x) => same(x) && (x.date === day || (x.kind === "stop" && x.date < day && (!x.closedAt || ugandaDay(x.closedAt) >= day) && day <= ugandaDay())));
+  const fuel = (DATA.fuelLogs || []).filter((f) => same(f) && f.date === day).map((f) => ({ ...f, kind: "fuel", time: "", auto: true }));
+  const rows = list.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time) || a.at.localeCompare(b.at)).concat(fuel);
+  const st = list.find((x) => x.kind === "start"), en = list.find((x) => x.kind === "end");
+  const stops = list.filter((x) => x.kind === "stop");
+  return { rows, start: st, end: en, trips: list.filter((x) => x.kind === "trip").reduce((s, x) => s + (x.trips || 1), 0), tonnes: list.filter((x) => x.kind === "trip").reduce((s, x) => s + (x.tonnes || 0) * (x.trips || 1), 0), km: st && en ? en.odometerKm - st.odometerKm : 0, stopMs: stops.reduce((s, x) => s + dlStopMs(x, day), 0), open: stops.find((x) => !x.closedAt), stops };
+}
+function dlDayName(day) { return new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }); }
+function dlWaUrl(text, phone) { return "https://wa.me/" + (phone ? waNumber(phone) : "") + "?text=" + encodeURIComponent(text); }
+function dlEntryText(x) { return ["*" + x.plate + " · " + x.driverName + "*", dlTitle(x), dlDetail(x), dlDayName(x.date) + ", " + x.time, "", "Daily log: " + dlLink].filter((l, i) => l || i === 4).join("\n"); }
+function dlDayText(plate, name, day, d) {
+  return ["*" + plate + (name ? " · " + name : "") + "*", dlDayName(day), "", "Trips: " + d.trips + (d.tonnes ? " (" + Math.round(d.tonnes * 10) / 10 + " t)" : ""), d.km ? "Distance: " + d.km + " km" : "", "Stopped: " + (d.stopMs ? dlSpan(d.stopMs) : "none"), "", ...d.rows.map((x) => "• " + (x.time ? x.time + " " : "") + dlTitle(x) + (dlDetail(x) ? " (" + dlDetail(x) + ")" : "")), "", "Daily log: " + dlLink].filter((l, i, a) => l || (i && a[i - 1])).join("\n");
+}
+function dlLines(d, mine) {
+  if (!d.rows.length) return `<p class="muted">Nothing filled in yet.</p>`;
+  const today = ugandaDay();
+  return d.rows.map((x) => `<div class="dy-line"><time>${esc(x.time || "Fuel")}</time><div><b>${esc(dlTitle(x))}</b>${dlDetail(x) ? `<small>${esc(dlDetail(x))}</small>` : ""}${Object.keys(x.photos || {}).length ? `<div class="dy-ph">${Object.entries(x.photos).map(([k, p]) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(p)}" alt="${esc(k)} photo" /></a>`).join("")}</div>` : ""}</div>
+    <div class="dy-acts">${mine && !x.auto ? `<a href="${esc(dlWaUrl(dlEntryText(x)))}" target="_blank" rel="noopener" aria-label="Send on WhatsApp">Send</a>` : ""}${!x.auto && (!mine || x.date === today) && !DATA.viewingAs ? `<button type="button" class="js-dldel" data-id="${esc(x.id)}" aria-label="Remove this entry">✕</button>` : ""}</div></div>`).join("");
+}
+function dayLogHint() {
+  const d = dlDay("", DATA.me.driverId, ugandaDay());
+  return d.open ? "Truck is marked as stopped" : d.rows.length ? d.trips + (d.trips === 1 ? " trip" : " trips") + " today" : "Not started yet";
+}
+function dlForm(kind) {
+  const time = `<label class="lbl">Time<input class="field" type="time" name="time" value="${ugandaClock()}" required /></label>`;
+  const note = (l, req) => `<label class="lbl">${l}<input class="field" name="note" ${req ? "required" : ""} /></label>`;
+  const shot = (k, l) => `<label class="lbl">${l}<input class="field js-dlshot" type="file" accept="image/*" capture="environment" data-shot="${k}" /></label>`;
+  const jobs = (DATA.jobs || []).filter((j) => !isPaid(j) && j.status !== "delivered");
+  const last = (DATA.dayLogs || []).find((x) => x.kind === "trip") || {};
+  const f = {
+    start: `<label class="lbl">Odometer (km)<input class="field" name="odometerKm" inputmode="numeric" required value="${DATA.truck && DATA.truck.odometerKm ? DATA.truck.odometerKm : ""}" /></label>
+      <label class="lbl">Checked tyres, brakes, lights, oil and water. Is the truck safe?<select class="field" name="safe" required><option value="">Choose</option><option value="yes">Yes, safe to drive</option><option value="no">No, there is a problem</option></select></label>${note("Problem or note")}${shot("truck", "Photo (optional)")}`,
+    trip: `${jobs.length ? `<label class="lbl">Load from the office<select class="field js-dljob" name="jobId"><option value="">Not from the list</option>${jobs.map((j) => `<option value="${esc(j.id)}" data-from="${esc(j.origin || "")}" data-to="${esc(j.destination || "")}" data-cargo="${esc(j.cargo || "")}" data-client="${esc(((DATA.contractors || []).find((c) => c.id === j.contractorId) || {}).name || "")}">${esc([j.code, j.origin + " → " + j.destination].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>` : ""}
+      <div class="grid g2"><label class="lbl">From<input class="field" name="from" required value="${esc(last.from || "")}" /></label><label class="lbl">To<input class="field" name="to" required value="${esc(last.to || "")}" /></label></div>
+      <div class="grid g2"><label class="lbl">Material<input class="field" name="cargo" value="${esc(last.cargo || "")}" /></label><label class="lbl">Tonnes a trip<input class="field" name="tonnes" inputmode="decimal" /></label></div>
+      <div class="grid g2"><label class="lbl">How many trips<input class="field" name="trips" inputmode="numeric" value="1" /></label>${time}</div>
+      <label class="lbl">Client<input class="field" name="client" value="${esc(last.client || "")}" /></label>${note("Note")}${shot("trip", "Weighbridge or delivery slip (optional)")}`,
+    stop: `<label class="lbl">Why did the truck stop?<select class="field" name="reason" required><option value="">Choose</option>${dlReasons().map((r) => `<option>${esc(r)}</option>`).join("")}</select></label>
+      <label class="lbl">Stopped at<input class="field" type="time" name="time" value="${ugandaClock()}" required /></label>${note("Where, and what is needed")}${shot("stop", "Photo (optional)")}`,
+    tyre: `<label class="lbl">What was done<select class="field js-dltyre" name="job"><option value="puncture">Puncture fixed</option><option value="new">New tyre fitted</option></select></label>
+      <label class="lbl">Tyre position<select class="field" name="position" required><option value="">Choose</option>${dlTyrePos().map((p) => `<option>${p}</option>`).join("")}</select></label>
+      <div class="js-dlnew" hidden><label class="lbl">Old tyre serial number<input class="field" name="oldSerial" autocapitalize="characters" /></label><label class="lbl">New tyre serial number<input class="field" name="newSerial" autocapitalize="characters" /></label>${shot("old", "Photo of the old tyre")}${shot("new", "Photo of the new tyre")}</div>${time}${note("Note")}`,
+    repair: `<label class="lbl">What was repaired<input class="field" name="part" required /></label><label class="lbl">Garage or place<input class="field" name="place" /></label>${time}${note("Note")}${shot("repair", "Photo (optional)")}`,
+    other: `${note("What are you doing?", true)}${time}${shot("other", "Photo (optional)")}`,
+    end: `<label class="lbl">Odometer (km)<input class="field" name="odometerKm" inputmode="numeric" required /></label>${note("Any problem to fix before tomorrow?")}`,
+  }[kind];
+  return `<form class="card item dy-form" data-form="day-log" data-kind="${kind}"><h2>${dlNames()[kind]}</h2>${f}<button class="btn btn-primary wide" style="margin-top:14px">Save</button></form>`;
+}
+function viewDriveDay() {
+  const today = ugandaDay(), d = dlDay("", DATA.me.driverId, today);
+  let kind = sessionStorage.getItem("dlKind") || (d.rows.length ? "" : "start");
+  if ((kind === "start" && d.start) || (kind === "end" && d.end) || (kind === "stop" && d.open)) kind = "";
+  const plate = DATA.truck ? DATA.truck.plate : "";
+  if (!DATA.truck) return `<h1>Today</h1><div class="card item" style="margin-top:14px"><p>No truck is linked to your login. Ask the office.</p></div>`;
+  const tile = (k, l, off) => `<button type="button" class="dy-tile ${k === "stop" ? "stop" : ""} ${kind === k ? "on" : ""}" data-dlkind="${k}" ${off ? "disabled" : ""}>${l}</button>`;
+  return `<h1>Today</h1><p class="muted">${esc(plate)} · ${dlDayName(today)}</p>
+    ${d.open ? `<div class="card item dy-stop"><b>${esc(dlTitle(d.open))}</b><p class="muted">${esc(dlDetail(d.open))}</p><button type="button" class="btn btn-primary wide js-dlmove" data-id="${esc(d.open.id)}" style="margin-top:10px">Moving again</button></div>` : ""}
+    <div class="dy-tiles">${tile("start", "Start day", !!d.start)}${tile("trip", "Trip")}${tile("stop", "Truck stopped", !!d.open)}${tile("tyre", "Tyre")}${tile("repair", "Repair")}<a class="dy-tile" href="#drive-fuel">Fuel</a>${tile("other", "Other")}${tile("end", "End day", !!d.end)}</div>
+    ${kind ? dlForm(kind) : ""}
+    <div class="card item" style="margin-top:14px"><b>Filled in today</b><div style="margin-top:6px">${dlLines(d, true)}</div></div>
+    ${d.rows.length ? `<a class="btn btn-whatsapp wide" style="margin-top:12px" href="${esc(dlWaUrl(dlDayText(plate, DATA.me.name, today, d)))}" target="_blank" rel="noopener">Send today's report on WhatsApp</a>` : ""}`;
+}
+async function sendDayLog(form, fd) {
+  const kind = form.dataset.kind, btn = form.querySelector("button.btn-primary"), photos = {};
+  btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    for (const i of form.querySelectorAll(".js-dlshot")) if (i.files && i.files[0] && !(kind === "tyre" && fd.job !== "new")) photos[i.dataset.shot] = await compressPhoto(i.files[0]);
+    sessionStorage.setItem("dlKind", "");
+    await act("add_day_log", { ...fd, kind, photos });
+    toast(navigator.onLine === false ? "Saved on this phone. It sends when there is signal." : "Saved. The office can see it.");
+  } catch (e) { sessionStorage.setItem("dlKind", kind); btn.disabled = false; btn.textContent = "Save"; }
+}
+// the office: every truck, live
+function viewDaily() {
+  const today = ugandaDay(), pick = sessionStorage.getItem("dlDate") || today, day = pick > today ? today : pick;
+  const shift = (n) => { const x = new Date(day + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const week = Array.from({ length: 7 }, (_, i) => shift(i - 6));
+  const cards = (DATA.trucks || []).map((t) => {
+    const d = dlDay(t.id, "", day), live = liveDrivers(), did = (d.rows.find((x) => x.driverId) || {}).driverId, drv = (did && (DATA.drivers || []).find((x) => x.id === did)) || live.find((x) => x.id === t.assignedDriverId) || live.find((x) => x.assignedTruckId === t.id);
+    const state = d.open && day === today ? ["bad", d.open.reason] : d.end ? ["", "Day ended"] : d.start && d.start.safe === "no" && !d.trips ? ["bad", "Not safe"] : d.rows.length ? ["good", day === today ? "Working" : d.trips ? "Worked" : "No trips"] : ["", "No entry"];
+    const ask = `Hello ${(drv && drv.name || "").split(" ")[0]}, please fill in today's log for ${t.plate}: ${dlLink}`;
+    return `<div class="card item" style="margin-top:12px"><div class="row keep" style="align-items:center"><div><b>${esc(t.plate)}</b><p class="muted">${esc(drv ? drv.name : "No driver")}</p></div><span class="dy-state ${state[0]}">${esc(state[1])}</span></div>
+      <div class="dy-nums"><div><span>Trips</span><b>${d.trips}</b></div><div><span>Tonnes</span><b>${Math.round(d.tonnes * 10) / 10 || "–"}</b></div><div><span>Km</span><b>${d.km || "–"}</b></div><div><span>Stopped</span><b>${d.stopMs ? dlSpan(d.stopMs) : "–"}</b></div></div>
+      ${dlLines(d, false)}
+      <div class="dy-week" role="group" aria-label="Last 7 days">${week.map((w) => { const x = dlDay(t.id, "", w); return `<button type="button" class="dy-day ${x.trips ? "good" : x.rows.length ? "bad" : ""} ${w === day ? "on" : ""}" data-dldate="${w}"><span>${dlDayName(w).slice(0, 3)}</span><b>${x.trips || (x.rows.length ? "0" : "–")}</b></button>`; }).join("")}</div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${d.rows.length ? `<a class="btn btn-whatsapp btn-sm" href="${esc(dlWaUrl(dlDayText(t.plate, drv ? drv.name : "", day, d)))}" target="_blank" rel="noopener">Share on WhatsApp</a>` : ""}${day === today && drv && drv.phone ? `<a class="btn btn-ghost btn-sm" href="${esc(dlWaUrl(ask, drv.phone))}" target="_blank" rel="noopener">Ask ${esc(drv.name.split(" ")[0])} on WhatsApp</a>` : ""}</div></div>`;
+  }).join("");
+  return `<h1>Daily log</h1><div class="dy-pick"><button type="button" class="btn btn-ghost" data-dldate="${shift(-1)}" aria-label="Day before">‹</button><b>${day === today ? "Today, " : ""}${dlDayName(day)}</b><button type="button" class="btn btn-ghost" data-dldate="${shift(1)}" aria-label="Next day" ${day >= today ? "disabled" : ""}>›</button></div>
+    <p class="muted" style="margin-top:8px">Uganda time. Updates by itself while this page is open. The small boxes show trips on each of the last 7 days.</p>${cards || `<div class="card item" style="margin-top:12px">No trucks yet</div>`}`;
+}
+function bindDaily() {
+  document.querySelectorAll("[data-dlkind]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("dlKind", sessionStorage.getItem("dlKind") === b.dataset.dlkind ? "" : b.dataset.dlkind); route(); const f = document.querySelector(".dy-form"); if (f) f.scrollIntoView({ block: "start", behavior: "smooth" }); }; });
+  document.querySelectorAll("[data-dldate]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("dlDate", b.dataset.dldate >= ugandaDay() ? "" : b.dataset.dldate); const y = window.scrollY; route(); window.scrollTo(0, y); }; });
+  document.querySelectorAll(".js-dlmove").forEach((b) => { b.onclick = () => act("close_day_log", { id: b.dataset.id }).catch(() => {}); });
+  document.querySelectorAll(".js-dldel").forEach((b) => { b.onclick = async () => { if (await askYes("Remove this entry from the daily log?")) act("delete_day_log", { id: b.dataset.id }).catch(() => {}); }; });
+  const ty = document.querySelector(".js-dltyre"); if (ty) ty.onchange = () => { document.querySelector(".js-dlnew").hidden = ty.value !== "new"; };
+  const jb = document.querySelector(".js-dljob"); if (jb) jb.onchange = () => { const o = jb.selectedOptions[0]; if (!o.value) return; const f = jb.closest("form"); ["from", "to", "cargo", "client"].forEach((k) => { if (o.dataset[k]) f.elements[k].value = o.dataset[k]; }); };
+  // faster office updates while someone is watching this page
+  if (!window.__dlPoll) window.__dlPoll = setInterval(() => { if (!document.hidden && /^#trucks-daily/.test(location.hash) && Conacrew.session()) Conacrew.syncNow(); }, 12000);
+}
+
 // ───────────── Client bookings (from the public booking page) ─────────────
 // full international digits: "+44 7700 900123" -> 447700900123, a local "0772..." -> 256772...
 const phoneDigits = (p) => { const raw = String(p || "").trim(); let d = raw.replace(/\D/g, ""); if (!d) return ""; if (raw.startsWith("+")) return d; if (d.startsWith("00")) return d.slice(2); if (d.startsWith("256") && d.length === 12) return d; if (d.length === 9) d = "0" + d; return /^0\d{9}$/.test(d) ? "256" + d.slice(1) : d; };
@@ -2012,6 +2153,7 @@ function viewDrive(page, taskId) {
   const dw = driverWaiting();
   const side = tabMenu([
     ["#drive", "Desk", "drive", dw.notes],
+    ["#drive-day", "Today", "drive-day"],
     ["#drive-jobs", "Loads", "drive-jobs", dw.jobs],
     ["#drive-paid", "Paid loads", "drive-paid"],
     ["#drive-pay", "My pay", "drive-pay"],
@@ -2035,6 +2177,7 @@ function viewDrive(page, taskId) {
       <div class="row"><div><b>${DATA.truck ? DATA.truck.plate : "No unit"}</b><p class="muted">${DATA.truck ? DATA.truck.model + " · " + DATA.truck.odometerKm.toLocaleString() + " km" : ""}</p></div>${DATA.truck ? badge(DATA.truck.status) : ""}</div>
     </div>
     <div class="card item" id="liveStatus" style="margin-top:10px"></div>
+    <a class="card item dl-open" href="#drive-day"><span><b>Today's log</b><span class="muted">${dayLogHint()}</span></span><span class="dl-go">Fill in ›</span></a>
     <div class="desk-grid">
       <a class="card item" href="#drive-report"><b>Inspect</b></a>
       <a class="card item" href="#drive-jobs"><b>Loads</b><p class="muted">${jobs.filter(j=>!isPaid(j)).length} open</p></a>
@@ -2142,7 +2285,7 @@ function viewDrive(page, taskId) {
 
   const fuel = driverFuelView();
 
-  const panel = page === "drive-task" ? driverTaskReply(taskId) : { drive: desk, "drive-money": money, "drive-tasks": taskPanel, "drive-report": report, "drive-jobs": jobPanel, "drive-paid": paidPanel, "drive-pay": payPanel, "drive-fuel": fuel, "drive-docs": page === "drive-docs" ? viewDocs("trucking") : "" }[page] || desk;
+  const panel = page === "drive-task" ? driverTaskReply(taskId) : { drive: desk, "drive-day": page === "drive-day" ? viewDriveDay() : "", "drive-money": money, "drive-tasks": taskPanel, "drive-report": report, "drive-jobs": jobPanel, "drive-paid": paidPanel, "drive-pay": payPanel, "drive-fuel": fuel, "drive-docs": page === "drive-docs" ? viewDocs("trucking") : "" }[page] || desk;
   return `<div class="desk">${side}<div class="desk-main">${panel}</div></div>`;
 }
 
@@ -3472,7 +3615,7 @@ function viewCal() {
       <details class="cal-pop attn"><summary><span class="dot ${attn.length ? "gold" : "green"}"></span>Needs you <b>${attn.length || "0"}</b></summary>
         <div class="cal-drop">${attn.length ? attn.slice(0, 12).map(([h, tone, text, where]) => `<a class="attn-line" href="${h}"><span class="dot ${tone}"></span><span class="t">${esc(text)}</span>${where ? `<span class="muted">${where}</span>` : ""}<span class="chev">›</span></a>`).join("") : `<p class="muted">Nothing waiting on you.</p>`}</div></details>
       <a class="cal-month" href="#money"><span>${now.toLocaleDateString([], { month: "long" })} net</span><b class="${net < 0 ? "neg" : "pos"}">${net < 0 ? "−" : ""}${ugx(Math.abs(net))}</b></a>
-      <details class="cal-pop menu"><summary aria-label="Menu">☰<span class="cal-mt"> Menu</span></summary><nav class="cal-drop cal-menu"><a href="#trucks-jobs">Fleet</a><a href="#cane">Cane</a><a href="#passion">Passion</a><a href="#money">Money</a><a href="#today">Today list</a>${team}</nav></details>
+      <details class="cal-pop menu"><summary aria-label="Menu">☰<span class="cal-mt"> Menu</span></summary><nav class="cal-drop cal-menu"><a href="#trucks-jobs">Fleet</a><a href="#cane">Cane</a><a href="#passion">Passion</a><a href="#money">Money</a><a href="#trucks-daily">Daily log</a><a href="#today">Today list</a>${team}</nav></details>
     </div>`;
   }
   const hello = now.getHours() < 12 ? "Good morning" : now.getHours() < 17 ? "Good afternoon" : "Good evening";
@@ -4762,6 +4905,7 @@ function arrivals() {
     (DATA.moneyRequests || []).filter((r) => r.status === "open" || r.status === "partial").forEach((r) => add("rq:" + r.id, "Money request · " + (r.byName || r.by || ""), "#money-spend"));
     (DATA.fleetTasks || []).filter((t) => t.status === "done").forEach((t) => add("tk:" + t.id + ":" + (t.doneAt || ""), "Task reply · " + taskTitle(t), "#trucks-work"));
     (DATA.issues || []).filter((i) => i.status === "open").forEach((i) => add("is:" + i.id, "Driver issue · " + (i.title || ""), "#trucks-issues"));
+    (DATA.dayLogs || []).filter((x) => x.kind === "stop" && !x.closedAt).forEach((x) => add("dl:" + x.id, "Truck stopped · " + x.plate + " · " + x.reason, "#trucks-daily"));
     if (!me.assistant) (DATA.users || []).forEach((u) => (u.pendingDevices || []).forEach((p) => add("ph:" + p.id, "New phone · " + u.name, "#team")));
     (DATA.docs || []).filter((x) => docFromTeam(x) && !x.seenAt).forEach((x) => add("dc:" + x.id, "New document · " + (x.by || ""), "#home"));
   } else {
@@ -5448,6 +5592,7 @@ function bind() {
   document.querySelectorAll("[data-todotab]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("todoTab", b.dataset.todotab); route(); }; });
   const bb = document.getElementById("backBtn"); if (bb) bb.onclick = goBack;
   bindWizard();
+  bindDaily();
   document.querySelectorAll(".js-newexpense").forEach((b) => { b.onclick = () => openExpense({ day: b.dataset.day }); });
   document.querySelectorAll("[data-mhview]").forEach((b) => { b.onclick = () => { sessionStorage.setItem("mhView", b.dataset.mhview); route(); }; });
   document.querySelectorAll(".mx-filters").forEach((d) => { d.ontoggle = () => sessionStorage.setItem("mxF", d.open ? "1" : "0"); });
@@ -5664,6 +5809,8 @@ function bind() {
       } else if (kind === "driver-load") {
         await act("create_job", fd);
         location.hash = "#drive-jobs";
+      } else if (kind === "day-log") {
+        await sendDayLog(form, fd);
       } else if (kind === "scale") {
         const file = form.querySelector("[name=ticket]").files[0];
         if (!file) { notice("Add the scale ticket"); return; }

@@ -340,6 +340,7 @@ function waitingFor(book, user) {
     (book.moneyRequests || []).filter((r) => r.status === "open" || r.status === "partial").forEach((r) => add("rq:" + r.id, "Money request", (r.byName || r.by || "") + (r.amountUgx ? " · UGX " + Number(r.amountUgx).toLocaleString("en-UG") : ""), "#money-spend"));
     (book.fleetTasks || []).filter((t) => t.status === "done").forEach((t) => add("tk:" + t.id + ":" + (t.doneAt || ""), "Task reply", task(t), "#trucks-work"));
     (book.issues || []).filter((i) => i.status === "open").forEach((i) => add("is:" + i.id, "Driver issue", i.title || "", "#trucks-issues"));
+    (book.dayLogs || []).filter((x) => x.kind === "stop" && !x.closedAt).forEach((x) => add("dl:" + x.id, "Truck stopped", (x.plate || "") + " · " + (x.reason || "") + " · " + (x.driverName || ""), "#trucks-daily"));
     if (isMainAdmin(user)) (book.users || []).forEach((u) => (u.pendingDevices || []).forEach((p) => add("ph:" + p.id, "New phone", u.name + " wants to sign in", "#team")));
     (book.docs || []).filter((x) => x.byRole && x.byRole !== "admin" && !x.seenAt).forEach((x) => add("dc:" + x.id, "New document", (x.by || "") + " · " + (x.title || ""), "#home"));
   } else if (user.role === "driver") {
