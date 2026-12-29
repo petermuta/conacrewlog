@@ -593,8 +593,8 @@ function truckForm(t) {
       <label class="lbl">Road licence expires<input class="field" type="date" name="roadLicenceExpiry" value="${esc(v.roadLicenceExpiry || "")}" /></label>
     </div>
     <div class="grid g2" style="margin-top:10px">
-      <label class="lbl">Fuel loaded (L/100 km)<input class="field" name="loadedL100" inputmode="decimal" value="${v.loadedL100 || ""}" placeholder="${truckRates(v.hp ? v : { hp: 420 }).loaded}" /></label>
-      <label class="lbl">Fuel empty (L/100 km)<input class="field" name="emptyL100" inputmode="decimal" value="${v.emptyL100 || ""}" placeholder="${truckRates(v.hp ? v : { hp: 420 }).empty}" /></label>
+      <label class="lbl">Km on 1 litre, empty<input class="field" name="kmLEmpty" inputmode="decimal" value="${v.kmLEmpty || 2.5}" /></label>
+      <label class="lbl">Km on 1 litre, loaded<input class="field" name="kmLLoaded" inputmode="decimal" value="${v.kmLLoaded || 1.5}" /></label>
     </div>
     <label class="lbl" style="margin-top:10px">Fuel tank size (litres)<input class="field" name="tankL" inputmode="numeric" value="${v.tankL || ""}" placeholder="Written on the tank, or in the truck papers" /></label>
     ${t ? `<label class="lbl" style="margin-top:10px">Status<select class="field" name="status">${[["idle", "Ready"], ["workshop", "In the workshop"], ["parked", "Parked"]].map(([k, l]) => `<option value="${k}" ${v.status === k ? "selected" : ""}>${l}</option>`).join("")}${["on_trip", "loading"].includes(v.status) ? `<option value="" selected>On a trip (set by the load)</option>` : ""}</select></label>` : ""}
@@ -906,7 +906,7 @@ function loadFuel(j) {
   if (Number(j.fuelCostUgx)) return { amt: Number(j.fuelCostUgx), how: (j.fuelLitres ? j.fuelLitres + " L · " : "") + (j.fuelEdited ? "set on this load" : "worked out from km and truck") };
   const km = Number(j.kmHaul || j.km) || 0; if (!km) return { amt: 0, how: "No distance yet", est: true };
   const t = (DATA.trucks || []).find((x) => x.id === j.truckId);
-  const e = estimateTripFuel((Number(j.kmToPickup) || 0) + km, km, t || 370, j.dieselUgxPerLitre || DATA.dieselDefaultUgx || 5200);
+  const e = estimateTripFuel((Number(j.kmToPickup) || 0) + km, km, t || 370, j.dieselUgxPerLitre || DATA.dieselDefaultUgx || 7200);
   return { amt: e.fuelUgx, how: e.litres + " L · estimate", est: true };
 }
 function loadProfit(j) {
@@ -1442,7 +1442,7 @@ function viewLoadFromBooking(bk) {
   const p = bk.payment || {};
   const paid = p.status === "received" ? p.due : 0;
   const trips = Math.max(1, Number(bk.trips) || 1);
-  const diesel = DATA.dieselDefaultUgx || 5200;
+  const diesel = DATA.dieselDefaultUgx || 7200;
   const t0 = (DATA.trucks || [])[0];
   const est = estimateTripFuel(bk.km || 0, bk.km || 0, t0 || 370, diesel); // loaded there, empty back; refreshed for the truck picked
   const litres = Math.round(est.litres * trips * 10) / 10, fuel = Math.round(est.fuelUgx * trips);
@@ -1560,7 +1560,7 @@ function viewNewJob() {
       <input type="hidden" name="materialBy" value="client" />
       <label class="lbl js-matcost" hidden style="margin-top:10px">Material cost (UGX)<input class="field js-nl-mat" name="materialCostUgx" inputmode="numeric" placeholder="What we pay at the quarry" /></label>
       <div class="grid g3" style="margin-top:10px">
-        <label class="lbl">Diesel UGX / litre<input class="field js-diesel" name="dieselUgxPerLitre" inputmode="numeric" value="${DATA.dieselDefaultUgx || 5200}" /></label>
+        <label class="lbl">Diesel UGX / litre<input class="field js-diesel" name="dieselUgxPerLitre" inputmode="numeric" value="${DATA.dieselDefaultUgx || 7200}" /></label>
         <label class="lbl">Litres needed<input class="field js-litres" name="fuelLitres" readonly placeholder="Worked out" /></label>
         <label class="lbl">Fuel cost (UGX)<input class="field js-fuel" name="fuelCostUgx" readonly placeholder="Worked out" /></label>
       </div>
@@ -1628,7 +1628,7 @@ function viewDaily() {
     const legs = [s.pickupKm ? DayLog.km(s.pickupKm) + " to pickups" : "", s.loadedKm ? DayLog.km(s.loadedKm) + " loaded" : ""].filter(Boolean).join(" · ");
     return `<div class="card item" style="margin-top:12px"><div class="row keep" style="align-items:center"><div><b>${esc(t.plate)}</b><p class="muted">${esc(drv ? drv.name : "No driver")}</p></div><span class="dy-state ${s.state[0]}">${esc(s.state[1])}</span></div>
       <div class="dy-nums"><div><span>Trips</span><b>${s.trips}</b></div><div><span>Km</span><b>${s.km || "–"}</b></div><div><span>Tonnes</span><b>${s.tonnes || "–"}</b></div><div><span>Fuel used</span><b>${s.usedL >= 1 ? DayLog.litres(s.usedL) : "–"}</b></div><div><span>Fuel left</span><b>${s.leftL !== null ? DayLog.litres(s.leftL) : "–"}</b></div><div><span>Stopped</span><b>${s.stopMs ? DayLog.span(s.stopMs) : "–"}</b></div></div>
-      ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}${s.usedL >= 1 ? `<p class="muted dy-legs">Fuel is worked out from the km: 1 litre covers ${tank.rates.kmEmpty} km empty and ${tank.rates.kmLoaded} km loaded.</p>` : ""}${isToday && s.leftL === null ? `<p class="muted dy-legs">${Number(t.tankL) ? "Fuel left shows after the driver fills to the top once, or when you set it." : "To see the fuel left, set the tank size."}</p>` : ""}${isToday ? `<button type="button" class="btn btn-ghost btn-sm js-dlfuel" data-id="${esc(t.id)}" style="margin-top:8px">Set fuel</button>` : ""}
+      ${legs ? `<p class="muted dy-legs">${legs}</p>` : ""}${s.usedL >= 1 ? `<p class="muted dy-legs">Fuel is worked out from the km: 1 litre covers ${tank.rates.kmEmpty} km empty and ${tank.rates.kmLoaded} km loaded, plus 8% for idling and slow roads.</p>` : ""}${isToday && s.leftL === null ? `<p class="muted dy-legs">${Number(t.tankL) ? "Fuel left shows after the driver fills to the top once, or when you set it." : "To see the fuel left, set the tank size."}</p>` : ""}${isToday ? `<button type="button" class="btn btn-ghost btn-sm js-dlfuel" data-id="${esc(t.id)}" style="margin-top:8px">Set fuel</button>` : ""}
       ${dlAlerts(s.alerts)}
       ${s.open ? `<div class="dy-alert"><div><b>Stopped: ${esc(s.open.reason)}</b><p>${DayLog.span(Date.now() - Date.parse(s.open.startAt))} so far</p></div><button type="button" class="btn btn-ghost btn-sm js-dlmove" data-id="${esc(s.open.id)}">Mark as moving</button></div>` : ""}
       ${s.faults.map((x) => `<div class="dy-alert"><div><b>${esc(x.part)}</b><p>${esc(x.status)}, ${DayLog.span(Date.now() - Date.parse(x.startAt))} so far</p></div><button type="button" class="btn btn-ghost btn-sm js-dlfix" data-id="${esc(x.id)}">Update</button></div>`).join("")}
@@ -1765,7 +1765,7 @@ const PRICING_START = { marginPct: 30, wearPerKm: 600, driverPerTrip: 50000, ext
 function pricing() { return { ...PRICING_START, ...(DATA.pricing || {}) }; }
 function suggestPrice(b) {
   const p = pricing(), km = Number(b.km) || 0, trips = Math.max(1, Number(b.trips) || 1);
-  const diesel = DATA.dieselDefaultUgx || 5200;
+  const diesel = DATA.dieselDefaultUgx || 7200;
   const trucks = DATA.trucks || [];
   // the hungrier truck, so the price covers whichever one goes
   const litres = Math.max(0, ...trucks.map((t) => estimateTripFuel(km, km, t, 0).litres), estimateTripFuel(km, km, 420, 0).litres);
@@ -1795,10 +1795,10 @@ function priceBox(b) {
 }
 function pricingCard() {
   const p = pricing();
-  return `<details class="card item settings pricing-card" style="margin-top:10px"><summary><b>Pricing for quotes</b><div class="muted">${DATA.pricing ? `Margin ${p.marginPct}% · diesel ${ugx(DATA.dieselDefaultUgx || 5200)}/L` : "Not set yet"}</div></summary>
+  return `<details class="card item settings pricing-card" style="margin-top:10px"><summary><b>Pricing for quotes</b><div class="muted">${DATA.pricing ? `Margin ${p.marginPct}% · diesel ${ugx(DATA.dieselDefaultUgx || 7200)}/L` : "Not set yet"}</div></summary>
     <form data-form="pricing" style="margin-top:10px">
       <div class="grid g2">
-        <label class="lbl">Diesel today (UGX / litre)<input class="field" name="dieselUgx" inputmode="numeric" value="${DATA.dieselDefaultUgx || 5200}" /></label>
+        <label class="lbl">Diesel today (UGX / litre)<input class="field" name="dieselUgx" inputmode="numeric" value="${DATA.dieselDefaultUgx || 7200}" /></label>
         <label class="lbl">Your margin (%)<input class="field" name="marginPct" inputmode="numeric" value="${p.marginPct}" /></label>
       </div>
       <div class="grid g2" style="margin-top:10px">
@@ -2253,7 +2253,7 @@ function viewDrive(page, taskId) {
         <label class="lbl">Fuel needed (L)<input class="field js-litres" name="fuelLitres" readonly placeholder="Worked out" /></label>
       </div>
       <label class="check" style="margin-top:10px"><input type="checkbox" name="payBasis" value="tonne" /> Weighed in tonnes</label>
-      <input type="hidden" class="js-diesel" name="dieselUgxPerLitre" value="${DATA.dieselDefaultUgx || 5200}" />
+      <input type="hidden" class="js-diesel" name="dieselUgxPerLitre" value="${DATA.dieselDefaultUgx || 7200}" />
       <input type="hidden" class="js-fuel" name="fuelCostUgx" />
       <button class="btn btn-primary wide" style="margin-top:14px">Add load</button>
     </form>
@@ -6655,7 +6655,7 @@ function bindRouteCalc() {
   const det = box.closest("details"); if (det && map) det.addEventListener("toggle", () => { if (det.open) setTimeout(() => map.invalidateSize(), 60); });
   const icon = (cls) => L.divIcon({ className: "", html: `<span class="map-pin ${cls}"></span>`, iconSize: [22, 22], iconAnchor: [11, 11] });
   const fillFuel = () => {
-    const diesel = Number(document.querySelector(".js-diesel")?.value) || DATA.dieselDefaultUgx || 5200;
+    const diesel = Number(document.querySelector(".js-diesel")?.value) || DATA.dieselDefaultUgx || 7200;
     const truck = DATA.truck || (DATA.trucks || []).find((t) => t.id === document.querySelector("[name=truckId]")?.value) || (DATA.trucks || [])[0] || {};
     const dead = Number(deadEl?.value) || 0;
     const haul = Number(haulEl?.value) || Number(kmEl?.value) || 0;
