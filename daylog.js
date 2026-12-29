@@ -360,7 +360,9 @@
   // ---------- fuel in litres, from the km driven ----------
   // km on one litre, from the owner's own experience with these trucks; the office can change it for each truck
   const KM_L = { empty: 2.5, loaded: 1.5 };
-  function rates(t) { const e = Number(t && t.kmLEmpty) || KM_L.empty, l = Number(t && t.kmLLoaded) || KM_L.loaded; return { empty: 100 / e, loaded: 100 / l, kmEmpty: e, kmLoaded: l }; }
+  // idling, loading and slow roads: a 120 km round trip really burns about UGX 500,000 (69 L at 7,200), not the 64 L the km alone give
+  const IDLE = 1.085;
+  function rates(t) { const e = Number(t && t.kmLEmpty) || KM_L.empty, l = Number(t && t.kmLLoaded) || KM_L.loaded; return { empty: (100 / e) * IDLE, loaded: (100 / l) * IDLE, kmEmpty: e, kmLoaded: l }; }
   const litres = (n) => Math.round(n).toLocaleString("en-UG") + " L";
   // walks everything this truck did in order: litres burned on each stretch, litres bought, and litres left
   // carry = where the tank stood when the first record here begins (the driver's phone only holds today)

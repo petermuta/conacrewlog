@@ -152,9 +152,10 @@ function estimateFuel(distanceKm, kmPerLitre, dieselUgx) {
   return { litres: Math.round(litres * 10) / 10, fuelUgx: Math.round(litres * dieselUgx) };
 }
 // km on one litre: the owner's own figures for these trucks, used everywhere (the daily log has the same ones in daylog.js).
+// 1.085 adds idling, loading and slow roads: a 120 km round trip really burns about UGX 500,000 at 7,200 a litre.
 // The office can change them for one truck on its page or under Set fuel. Returned as litres per 100 km.
 function truckRates(t) {
-  return { loaded: 100 / (Number(t && t.kmLLoaded) || 1.5), empty: 100 / (Number(t && t.kmLEmpty) || 2.5) };
+  return { loaded: 108.5 / (Number(t && t.kmLLoaded) || 1.5), empty: 108.5 / (Number(t && t.kmLEmpty) || 2.5) };
 }
 // diesel price for new estimates; 5200 was the price built into the app before December 2026, so it counts as not set
 const DIESEL_UGX = 7200;
