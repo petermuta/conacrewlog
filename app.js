@@ -224,6 +224,7 @@ async function boot() {
   if (sessionStorage.getItem("land")) sessionStorage.removeItem("land");
   // came from the /daily link (WhatsApp): open the log after signing in
   try { if (localStorage.getItem("conacrew.next") === "daily") { localStorage.removeItem("conacrew.next"); if (DATA.me.role === "driver") location.hash = "drive-day"; if (DATA.me.role === "admin") location.hash = "trucks-daily"; } } catch (e) {}
+  try { if (localStorage.getItem("conacrew.next") === "roadmap") { localStorage.removeItem("conacrew.next"); if (DATA.me.role === "admin" && Conacrew.token()) { sessionStorage.setItem("conacrew.fromapp", "1"); location.replace("./roadmap"); return; } } } catch (e) {}
   if (DATA.me.role !== "admin" && !hash().startsWith(defaultHash())) location.hash = defaultHash();
   route();
   if (DATA.me.role === "driver" && !DATA.viewingAs) startLiveWatch(); // never send the admin's location as a truck's
@@ -3679,7 +3680,7 @@ function viewCal() {
   const hello = now.getHours() < 12 ? "Good morning" : now.getHours() < 17 ? "Good afternoon" : "Good evening";
   if (scope === "cane") top = caneTabs("cane-cal");
   if (scope === "passion") top = farmTabs("passion-cal");
-  return `${top}<div class="cal-hello"><h1 class="no-sub">${hello}, ${esc((DATA.me.name || "").split(" ")[0])}</h1></div>${legend}<div class="cal-wrap" id="calWrap">${calBody()}</div>`;
+  return `${top}<div class="cal-hello"><h1 class="no-sub">${hello}, ${esc((DATA.me.name || "").split(" ")[0])}</h1></div>${legend}<div class="cal-wrap" id="calWrap">${calBody()}</div>${scope === "all" && DATA.me.role === "admin" && !DATA.viewingAs ? `<a class="btn btn-primary wide roadmap-btn" href="./roadmap" onclick="try{sessionStorage.setItem('conacrew.fromapp','1')}catch(e){}">2027 roadmap</a>` : ""}`;
 }
 function bindCal() {
   const wrap = document.getElementById("calWrap"); if (!wrap) return;
