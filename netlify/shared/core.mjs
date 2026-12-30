@@ -32,7 +32,7 @@ export const isRecList = (v) => Array.isArray(v) && v.every((x) => x && typeof x
 const now = () => Date.now();
 
 // ---------- storage helpers ----------
-async function loadBook(kv) {
+export async function loadBook(kv) {
   const got = await kv.get("book");
   if (!got) return { book: null, etag: null };
   return { book: JSON.parse(got.text), etag: got.etag };
@@ -68,7 +68,7 @@ async function makeToken(kv, user, dev) {
   return body + "." + sig;
 }
 const deviceOk = (book, user, dev) => (user.devices || []).some((d) => d.id === dev) || (book.trustedDevices || []).some((d) => d.id === dev);
-async function readToken(kv, book, token) {
+export async function readToken(kv, book, token) {
   if (!token || !book) return null;
   const [body, sig] = String(token).split(".");
   if (!body || !sig) return null;
@@ -399,6 +399,8 @@ export async function runBackup(kv, why) {
   const d = new Date(), day = d.toISOString().slice(0, 10), month = day.slice(0, 7);
   await kv.set("backup/daily/" + day, got.text, {});
   if (!(await kv.has("backup/month/" + month))) await kv.set("backup/month/" + month, got.text, {});
+  const plan = await kv.get("plan"); // the 2027 booklet
+  if (plan) { await kv.set("backup/plan/" + day, plan.text, {}); if (kv.list && kv.del) { const old = (await kv.list("backup/plan/")).sort(); for (const k of old.slice(0, Math.max(0, old.length - 30))) await kv.del(k); } }
   const info = { at: d.toISOString(), why: why || "nightly", bytes: got.text.length };
   await kv.set("backup/last", JSON.stringify(info), {});
   if (kv.list && kv.del) {

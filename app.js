@@ -224,6 +224,7 @@ async function boot() {
   if (sessionStorage.getItem("land")) sessionStorage.removeItem("land");
   // came from the /daily link (WhatsApp): open the log after signing in
   try { if (localStorage.getItem("conacrew.next") === "daily") { localStorage.removeItem("conacrew.next"); if (DATA.me.role === "driver") location.hash = "drive-day"; if (DATA.me.role === "admin") location.hash = "trucks-daily"; } } catch (e) {}
+  try { if (localStorage.getItem("conacrew.next") === "plan") { localStorage.removeItem("conacrew.next"); if (DATA.me.role === "admin" && Conacrew.token()) { location.replace("./plan.html"); return; } } } catch (e) {}
   if (DATA.me.role !== "admin" && !hash().startsWith(defaultHash())) location.hash = defaultHash();
   route();
   if (DATA.me.role === "driver" && !DATA.viewingAs) startLiveWatch(); // never send the admin's location as a truck's
@@ -3673,7 +3674,7 @@ function viewCal() {
       <details class="cal-pop attn"><summary><span class="dot ${attn.length ? "gold" : "green"}"></span>Needs you <b>${attn.length || "0"}</b></summary>
         <div class="cal-drop">${attn.length ? attn.slice(0, 12).map(([h, tone, text, where]) => `<a class="attn-line" href="${h}"><span class="dot ${tone}"></span><span class="t">${esc(text)}</span>${where ? `<span class="muted">${where}</span>` : ""}<span class="chev">›</span></a>`).join("") : `<p class="muted">Nothing waiting on you.</p>`}</div></details>
       <a class="cal-month" href="#money"><span>${now.toLocaleDateString([], { month: "long" })} net</span><b class="${net < 0 ? "neg" : "pos"}">${net < 0 ? "−" : ""}${ugx(Math.abs(net))}</b></a>
-      <details class="cal-pop menu"><summary aria-label="Menu">☰<span class="cal-mt"> Menu</span></summary><nav class="cal-drop cal-menu"><a href="#trucks-jobs">Fleet</a><a href="#cane">Cane</a><a href="#passion">Passion</a><a href="#money">Money</a><a href="#trucks-daily">Daily log</a><a href="#trucks-tyres">Tyres</a><a href="#today">Today list</a>${team}</nav></details>
+      <details class="cal-pop menu"><summary aria-label="Menu">☰<span class="cal-mt"> Menu</span></summary><nav class="cal-drop cal-menu"><a href="#trucks-jobs">Fleet</a><a href="#cane">Cane</a><a href="#passion">Passion</a><a href="#money">Money</a><a href="#trucks-daily">Daily log</a><a href="#trucks-tyres">Tyres</a><a href="#today">Today list</a><a href="./plan.html">2027 booklet</a>${team}</nav></details>
     </div>`;
   }
   const hello = now.getHours() < 12 ? "Good morning" : now.getHours() < 17 ? "Good afternoon" : "Good evening";
