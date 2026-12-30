@@ -1,4 +1,4 @@
-// The 2027 booklet: owner and manager work in the same copy. The plan itself comes from the office after sign-in.
+// The 2027 roadmap booklet: owner and manager work in the same copy. The plan itself comes from the office after sign-in.
 {
 const MN=["January","February","March","April","May","June","July","August","September","October","November","December"],DW=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const PG=[["month","Month"],["money","Money"],["fix","Fix"],["play","Practise"],["ideas","Ideas"],["review","Review"]];
@@ -11,10 +11,13 @@ const say=t=>{$("note").textContent=t;$("note").hidden=false;clearTimeout(say.t)
 // ---- one shared copy: every entry is kept on this phone first, then sent; the other phone picks it up within seconds
 let BOX="conacrew.plan.v1";const URLP="/.netlify/functions/plan",COLS=Object.keys(S);
 const who=()=>{try{return JSON.parse(localStorage.getItem("conacrew.user.v2")||"null")}catch(e){return null}};
+const LINK="conacrew.roadmap.key";let KEY="",people=null;
+const cred=()=>KEY?{h:{},b:{k:KEY}}:(t=>t?{h:{authorization:"Bearer "+t},b:{}}:null)(who()?.token);
+const call=async b=>{const c=cred();if(!c)throw{status:401};const r=await fetch(URLP,{method:"POST",cache:"no-store",headers:{"content-type":"application/json",...c.h},body:JSON.stringify({...b,...c.b})});if(!r.ok)throw{status:r.status};return r.json()};
 let box={u:"",seq:0,docs:{},queue:[],plan:null,me:""},net="",going=null,again=false;
 const keep=()=>{try{localStorage.setItem(BOX,JSON.stringify(box));return true}catch(e){return false}};
 const by=x=>x&&x._by?", "+E(x._by):"";
-const light=()=>{const b=$("sync"),n=box.queue.length,t=net=="signin"?"Sign in to sync":net=="off"?(n?n+" waiting for signal":"No signal"):"";b.textContent=t;b.hidden=!t};
+const light=()=>{const b=$("sync"),n=box.queue.length,t=net=="signin"?"Link stopped":net=="off"?(n?n+" waiting for signal":"No signal"):"";b.textContent=t;b.hidden=!t};
 const spread=()=>{COLS.forEach(c=>S[c]={});const put1=(k,d)=>{const[c,id]=k.split("/");if(S[c]){if(d)S[c][id]=d;else delete S[c][id]}};Object.entries(box.docs).forEach(([k,d])=>put1(k,d));box.queue.forEach(q=>put1(q.k,q.d))};
 const usePlan=p=>{if(!p)return;({GOAL,KM,OTHER,WEEK,RES,YEAR,YLEFT,STAGE,ST,STEPS,ROUT,CAUSE,SCENE}=p);if(!V.w.price)V.w.price=KM[120].price/1e3};
 async function put(c,id,data){
@@ -25,14 +28,9 @@ async function put(c,id,data){
   spread();draw();sync();return true}
 function sync(){if(going){again=true;return going}going=once().finally(()=>{going=null;light();if(again){again=false;sync()}});return going}
 async function once(){
-  const me=who();if(!me||!me.token){net="signin";return}
   const out=box.queue.slice();out.forEach(q=>q.sent=1);
   try{
-    const r=await fetch(URLP,{method:"POST",cache:"no-store",headers:{"content-type":"application/json",authorization:"Bearer "+me.token},body:JSON.stringify({since:box.seq,plan:!box.plan,writes:out.map(q=>({k:q.k,d:q.d}))})});
-    if(r.status==401){net="signin";return}
-    if(r.status==403){net="";box={u:"",seq:0,docs:{},queue:[],plan:null,me:""};try{localStorage.removeItem(BOX)}catch(e){}ready=false;$("leaf").innerHTML='<div class="body"><h2>This booklet is for the office only.</h2></div>';return}
-    if(!r.ok)throw 0;
-    const j=await r.json();net="";
+    const j=await call({since:box.seq,plan:!box.plan,writes:out.map(q=>({k:q.k,d:q.d}))});net="";people=j.people||null;
     if(j.seq<box.seq)box.docs={},box.seq=0,again=true;
     else{j.changes.forEach(([k,d])=>{if(d)box.docs[k]=d;else delete box.docs[k]});box.seq=j.seq}
     box.queue=box.queue.filter(q=>!out.includes(q));box.me=j.me;const fresh=!ready;
@@ -40,22 +38,29 @@ async function once(){
     keep();
     if(j.refused)say("One entry could not be saved.");
     if(box.plan){ready=true;if(j.changes.length||j.plan||fresh||j.refused){spread();draw(fresh)}}
-  }catch(e){net="off"}finally{out.forEach(q=>delete q.sent)}
+  }catch(e){net=e&&(e.status==401||e.status==403)?"signin":"off";if(net=="signin"&&!out.length){try{localStorage.removeItem(BOX);if(localStorage.getItem(LINK)==KEY)localStorage.removeItem(LINK)}catch(_){}ready=false;closed()}}finally{out.forEach(q=>delete q.sent)}
 }
-function start(){
-  const me=who();
-  if(!me){try{Object.keys(localStorage).filter(k=>k.startsWith(BOX+".")).forEach(k=>{if(!JSON.parse(localStorage.getItem(k)).queue.length)localStorage.removeItem(k)});localStorage.setItem("conacrew.next","plan")}catch(e){}location.replace("./index.html");return}
-  BOX+="."+me.userId;
-  try{const b=JSON.parse(localStorage.getItem(BOX)||"null");if(b&&b.u==me.userId)box=b}catch(e){}
-  box.u=me.userId;box.queue.forEach(q=>delete q.sent);
-  const h=fromHash();if(h)[V.m,V.p]=h;
-  $("leaf").innerHTML='<div class="body"><p class="soft">Opening the booklet…</p></div>';
+// the private link opens the booklet by itself: conacrewlogs.com/roadmap#KEY. The key stays in the address so a Home Screen icon keeps working.
+const myUrl=()=>location.origin+"/roadmap#"+KEY;
+function closed(){$("months").innerHTML=$("bar").innerHTML="";$("leaf").innerHTML='<div class="body"><h2>Open your roadmap link</h2><p>This page needs a private link. Sign in to the app and tap 2027 roadmap to get yours.</p><button class="btn" id="signin">Sign in</button></div>';$("signin").onclick=()=>{try{localStorage.setItem("conacrew.next","roadmap")}catch(e){}location.href="./index.html"}}
+async function start(){
+  const h=location.hash.slice(1);let from=false;try{from=sessionStorage.getItem("conacrew.fromapp")=="1"}catch(e){}V.app=from;
+  if(/^[A-Za-z0-9_-]{20,60}$/.test(h))KEY=h;else{if(from)try{KEY=(await call({op:"link"})).key}catch(e){}if(!KEY)try{KEY=localStorage.getItem(LINK)||""}catch(e){}}
+  if(!KEY){try{KEY=(await call({op:"link"})).key}catch(e){return closed()}}
+  try{localStorage.setItem(LINK,KEY)}catch(e){}
+  if(h!=KEY)history.replaceState(null,"","#"+KEY);
+  BOX+="."+KEY.slice(0,10);
+  try{const b=JSON.parse(localStorage.getItem(BOX)||"null");if(b)box=b;const p=JSON.parse(localStorage.getItem("conacrew.roadmap.at")||"null");if(p)[V.m,V.p]=p}catch(e){}
+  box.u=KEY.slice(0,10);box.queue.forEach(q=>delete q.sent);
+  $("leaf").innerHTML='<div class="body"><p class="soft">Opening the roadmap…</p></div>';
   if(box.plan){usePlan(box.plan);ready=true;spread();draw(true)}
-  $("sync").onclick=()=>{if(net=="signin"){try{localStorage.setItem("conacrew.next","plan")}catch(e){}location.href="./index.html"}else sync()};
-  sync().then(()=>{if(!ready&&net)$("leaf").innerHTML=`<div class="body"><h2>${net=="signin"?"Sign in to open the booklet":"No signal"}</h2></div>`;light()});
-  setInterval(()=>{if(document.visibilityState=="visible")sync()},10000);
+  $("sync").onclick=()=>net=="signin"?closed():sync();
+  sync().then(()=>{if(!ready&&net=="off")$("leaf").innerHTML='<div class="body"><h2>No signal</h2></div>';light()});
+  setInterval(()=>{if(document.visibilityState=="visible"&&KEY)sync()},10000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible")sync()});addEventListener("online",()=>sync());
+  addEventListener("hashchange",()=>{if(location.hash.slice(1)!=KEY)location.reload()});
 }
+const linkBox=()=>`<section class="stack2"><h2>My private link</h2><p>Opens this roadmap on any phone or computer, without the app. Anyone who has it can see and change everything here.</p><div class="two"><button class="btn" data-a="copylink">Copy my link</button><button class="btn quiet" data-a="newlink" data-id="">Make a new link</button></div>${people?.length?`<div class="rows">${people.map(p=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><p>${E(p.name)}</p><button class="mini" data-a="newlink" data-id="${E(p.id)}">Stop the link</button></div>`).join("")}</div>`:""}</section>`;
 const isDone=s=>S.steps[s.id]?.done,late=s=>!isDone(s)&&(S.steps[s.id]?.newDate||iso(s.m,s.d))<now(),stuck=s=>!isDone(s)&&S.steps[s.id]?.stuck;
 const list=c=>Object.entries(S[c]).map(([id,x])=>({id,...x}));
 const dayItems=dt=>{const[y,m,d]=dt.split("-").map(Number),dw=new Date(y,m-1,d).getDay();return{plan:STEPS.filter(s=>(S.steps[s.id]?.newDate||iso(s.m,s.d))==dt),fix:list("fixes").filter(f=>f.date==dt),ev:list("events").filter(e=>e.date==dt),rout:ROUT[dw]||[]}};
@@ -74,7 +79,7 @@ const art=`<svg viewBox="0 0 800 330" role="img" aria-label="A yellow tipper tru
 const status=()=>!ready?`<p class="soft">Opening the booklet…</p>`:"";
 function chart(){const v=(m,t)=>tot(m,t).profit;return`<div class="chart"><span class="goal">${mm(GOAL)} goal</span>${MN.map((n,m)=>`<div>${TR.map(t=>`<i style="height:${Math.max(0,Math.min(100,v(m,t)/GOAL*80))}%" title="${n}, ${t}: ${mm(v(m,t))}"></i>`).join("")}</div>`).join("")}</div><div class="axis">${MN.map(n=>`<span>${n[0]}</span>`).join("")}</div>`}
 const PAGES={
-cover(){const nx=STEPS.filter(s=>!isDone(s)).sort((a,b)=>iso(a.m,a.d)<iso(b.m,b.d)?-1:1)[0];const c=STEPS.filter(isDone).length;return`<div class="cover">${art}${top(`${mm(GOAL)} a truck, every month`,"Conacrew Logistics, January to December 2027")}<div class="body">${status()}<section class="stack2"><h2>${c} of ${STEPS.length} steps done</h2><div class="months12">${MN.map((n,m)=>{const a=STEPS.filter(s=>s.m==m),l=a.filter(late).length;return`<button style="background:${STAGE[ST[m]].c}" data-a="go" data-m="${m}"><b>${n.slice(0,3)}</b><span>${a.filter(isDone).length} of ${a.length}${l?", "+l+" late":""}</span></button>`}).join("")}</div></section>${nx?`<section><h2>Next step</h2><div class="rows" style="margin-top:10px">${stepRow(nx)}</div></section>`:""}<section class="stack2"><h2>Money this year</h2><div class="wide2">${TR.map(t=>{const a=MN.map((_,m)=>tot(m,t)),z=k=>a.reduce((n,o)=>n+o[k],0);return`<div class="stack2"><h3>${t}</h3>${bar("Trip profit",z("profit"),YEAR)}${bar("Left over",z("left"),YLEFT)}${z("owed")?`<p class="bad">${mm(z("owed"))} not paid yet</p>`:""}</div>`}).join("")}</div>${chart()}<p class="soft">Dark bar ${TR[0]}, light bar ${TR[1]}</p></section></div></div>`},
+cover(){const nx=STEPS.filter(s=>!isDone(s)).sort((a,b)=>iso(a.m,a.d)<iso(b.m,b.d)?-1:1)[0];const c=STEPS.filter(isDone).length;return`<div class="cover">${art}${top(`${mm(GOAL)} a truck, every month`,"Conacrew Logistics, January to December 2027")}<div class="body">${status()}<section class="stack2"><h2>${c} of ${STEPS.length} steps done</h2><div class="months12">${MN.map((n,m)=>{const a=STEPS.filter(s=>s.m==m),l=a.filter(late).length;return`<button style="background:${STAGE[ST[m]].c}" data-a="go" data-m="${m}"><b>${n.slice(0,3)}</b><span>${a.filter(isDone).length} of ${a.length}${l?", "+l+" late":""}</span></button>`}).join("")}</div></section>${nx?`<section><h2>Next step</h2><div class="rows" style="margin-top:10px">${stepRow(nx)}</div></section>`:""}<section class="stack2"><h2>Money this year</h2><div class="wide2">${TR.map(t=>{const a=MN.map((_,m)=>tot(m,t)),z=k=>a.reduce((n,o)=>n+o[k],0);return`<div class="stack2"><h3>${t}</h3>${bar("Trip profit",z("profit"),YEAR)}${bar("Left over",z("left"),YLEFT)}${z("owed")?`<p class="bad">${mm(z("owed"))} not paid yet</p>`:""}</div>`}).join("")}</div>${chart()}<p class="soft">Dark bar ${TR[0]}, light bar ${TR[1]}</p></section>${linkBox()}</div></div>`},
 month(m){const st=STAGE[ST[m]],a=STEPS.filter(s=>s.m==m),over=STEPS.filter(s=>s.m<m&&!isDone(s)&&(iso(m,1)<=now()||S.steps[s.id]?.newDate?.startsWith(iso(m,1).slice(0,7)))),will=m&&S.notes[iso(m-1,1).slice(0,7)]?.next,sel=V.day.startsWith(iso(m,1).slice(0,7))?V.day:now().startsWith(iso(m,1).slice(0,7))?now():iso(m,a[0]?.d||1),lead=(new Date(2027,m,1).getDay()+6)%7;
 const cells=[...Array(lead)].map(()=>"<span></span>").join("")+[...Array(days(m))].map((_,i)=>{const dt=iso(m,i+1),x=dayItems(dt),n=x.plan.length+x.fix.length+x.ev.length,dn=x.plan.filter(isDone).length+x.fix.filter(f=>f.done).length+x.ev.filter(f=>f.done).length,cl=!n?"":dn==n?"alldone":dt<now()?"late":"has";return`<button class="${cl} ${dt==now()?"today":""}" aria-pressed="${dt==sel}" data-a="day" data-id="${dt}" aria-label="${nice(dt)}, ${n} to do">${i+1}${n?`<small>${dn==n?"✓":n}</small>`:""}</button>`}).join("");
 const x=dayItems(sel),dw=DW[new Date(2027,m,+sel.slice(8)).getDay()];
@@ -102,17 +107,17 @@ review(m){const mk=iso(m,1).slice(0,7),n=S.notes[mk]||{},st=STAGE[ST[m]];return 
 <section class="stack2"><h2>Looking back</h2>${[["well","What worked?"],["hard","What held us back?"],["next",m==11?"My promise for 2028":"My promise for "+MN[m+1]]].map(([k,l])=>`<label>${l}<textarea class="field" id="nt-${k}" data-nt="${k}" maxlength="1200">${E(D["nt-"+mk+k]??n[k])}</textarea></label>`).join("")}</section></div>`}};
 function draw(force){if(!ready)return;const a=document.activeElement;if(!force&&a&&$("leaf").contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&!/checkbox/.test(a.type)){dirty=true;return}dirty=false;
  const y=$("leaf").scrollTop,c=V.m<0?"#9c3418":STAGE[ST[V.m]].c;document.documentElement.style.setProperty("--st",c);$("leaf").innerHTML=V.m<0?PAGES.cover():PAGES[PG[V.p][0]](V.m);$("leaf").scrollTop=y;
- $("months").innerHTML=`<button data-a="app">‹ App</button><button data-a="go" data-m="-1" aria-current="${V.m<0}">Year</button>`+MN.map((n,m)=>`<button data-a="go" data-m="${m}" aria-current="${V.m==m}">${n.slice(0,3)}</button>`).join("");
+ $("months").innerHTML=`${V.app?`<button data-a="app">‹ App</button>`:""}<button data-a="go" data-m="-1" aria-current="${V.m<0}">Year</button>`+MN.map((n,m)=>`<button data-a="go" data-m="${m}" aria-current="${V.m==m}">${n.slice(0,3)}</button>`).join("");
  light();$("bar").innerHTML=`<button class="arrow" data-a="prev" aria-label="Page back" ${V.m<0?"disabled":""}>‹</button>${PG.map(([k,l],i)=>`<button data-a="page" data-p="${i}" aria-current="${V.m>=0&&V.p==i}">${l}</button>`).join("")}<button class="arrow" data-a="next" aria-label="Page forward" ${V.m==11&&V.p==5?"disabled":""}>›</button>`}
-const pos=()=>V.m<0?0:1+V.m*6+V.p,hash=()=>V.m<0?"year":MN[V.m].slice(0,3).toLowerCase()+(V.p?"-"+PG[V.p][0]:"");
+const pos=()=>V.m<0?0:1+V.m*6+V.p;
 function turn(m,p,quiet){m=Math.max(-1,Math.min(11,m));const was=pos(),leaf=$("leaf");if(m==V.m&&(m<0||p==V.p))return;document.activeElement?.blur?.();
  const old=leaf.cloneNode(true),oy=leaf.scrollTop;old.removeAttribute("id");old.querySelectorAll("[id]").forEach(e=>e.id.length<4&&/^(sky|rd)$/.test(e.id)||e.removeAttribute("id"));old.setAttribute("aria-hidden","true");old.inert=true;document.querySelectorAll("#book .turn,#book .under").forEach(e=>e.remove());
  if(m!=V.m)clearM();V.m=m;V.p=m<0?0:p;V.scene=null;draw(true);leaf.scrollTop=0;const fwd=pos()>was;
  if(!quiet&&!matchMedia("(prefers-reduced-motion:reduce)").matches){if(fwd){old.classList.add("turn","out");$("book").append(old);old.scrollTop=oy;old.onanimationend=()=>old.remove();setTimeout(()=>old.remove(),900)}else{old.classList.add("under");$("book").prepend(old);old.scrollTop=oy;leaf.classList.add("turn","in");const end=()=>{leaf.classList.remove("turn","in");old.remove()};leaf.onanimationend=e=>e.target==leaf&&end();setTimeout(end,900)}}
- $("months").querySelector("[aria-current=true]")?.scrollIntoView({block:"nearest",inline:"center"});if(location.hash.slice(1)!=hash())try{location.hash=hash()}catch(e){}}
+ $("months").querySelector("[aria-current=true]")?.scrollIntoView({block:"nearest",inline:"center"});try{localStorage.setItem("conacrew.roadmap.at",JSON.stringify([V.m,V.p]))}catch(e){}}
 const step=n=>{const x=pos()+n;if(x<0||x>72)return;x==0?turn(-1,0):turn(Math.floor((x-1)/6),(x-1)%6)};
-const fromHash=()=>{const[a,b]=location.hash.slice(1).split("-"),m=MN.findIndex(n=>n.slice(0,3).toLowerCase()==a);return a=="year"?[-1,0]:m<0?null:[m,Math.max(0,PG.findIndex(p=>p[0]==b))]};
-const A={app:()=>location.href="./app.html#home",go:e=>turn(+e.m,0),page:e=>turn(V.m<0?(now().startsWith("2027")?+now().slice(5,7)-1:0):V.m,+e.p),prev:()=>step(-1),next:()=>step(1),
+const A={app:()=>{location.href="./app.html#home"},copylink:async()=>{try{await navigator.clipboard.writeText(myUrl());say("Link copied")}catch(e){say("Press and hold the address bar to copy it.")}},
+ newlink:async e=>{const b=document.querySelector(`[data-a=newlink][data-id="${e.id}"]`);if(b&&b.dataset.sure!="1"){b.dataset.sure="1";b.textContent="Tap again to confirm";return}if(!e.id&&box.queue.length)return say("Wait until your entries have synced.");try{const j=await call({op:"reset",who:e.id||undefined});if(!e.id){const o=BOX;KEY=j.key;BOX="conacrew.plan.v1."+KEY.slice(0,10);keep();try{localStorage.removeItem(o);localStorage.setItem(LINK,KEY)}catch(_){}history.replaceState(null,"","#"+KEY)}say(e.id?"That link no longer works.":"New link ready. The old one stopped.");draw(true)}catch(_){say("Could not change the link. Try again.")}},go:e=>turn(+e.m,0),page:e=>turn(V.m<0?(now().startsWith("2027")?+now().slice(5,7)-1:0):V.m,+e.p),prev:()=>step(-1),next:()=>step(1),
  day:e=>{V.day=e.id;draw(true)},step:e=>{const x=S.steps[e.id]||{};put("steps",e.id,{...x,done:!x.done,stuck:false,at:Date.now()})},
  stuck:async e=>{const s=STEPS.find(x=>x.id==e.id);if(!await put("steps",e.id,{...S.steps[e.id],stuck:true}))return;V.fix=e.id;D.fxt=s.t;D.fxw=s.who;turn(Math.max(V.m,s.m),2)},
  rout:e=>put("routine",e.id,{done:!S.routine[e.id]?.done}),ev:e=>put("events",e.id,{...S.events[e.id],done:!S.events[e.id].done}),evdel:e=>put("events",e.id,null),
@@ -144,6 +149,5 @@ document.addEventListener("focusout",()=>setTimeout(()=>dirty&&draw(),60));
 document.addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key=="ArrowRight")step(1);if(e.key=="ArrowLeft")step(-1)});
 let tx=null;$("book").addEventListener("touchstart",e=>{tx=e.touches.length==1&&!e.target.closest("input,textarea,select,.rng")?[e.touches[0].clientX,e.touches[0].clientY]:null},{passive:true});
 $("book").addEventListener("touchend",e=>{if(!tx)return;const dx=e.changedTouches[0].clientX-tx[0],dy=e.changedTouches[0].clientY-tx[1];tx=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))step(dx<0?1:-1)},{passive:true});
-addEventListener("hashchange",()=>{const h=fromHash();if(h)turn(...h)});
 start();
 }
