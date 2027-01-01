@@ -21,8 +21,8 @@ export function rowsFor(book, id, e) {
     const n = Math.max(1, Math.min(99, n0(e.n))), what = n > 1 ? n + " trips" : "1 trip";
     if (e.paid) cash("in", "in", n * n0(e.price), "load_income", e.paidOn, join(what, word), word);
     else if (n0(e.price)) out.receivables.push({ id: "rm-" + id + "-r", ...base, amountUgx: n * n0(e.price), note: join(word, what + " not paid"), status: "open", date: e.date });
-    cash("f", "out", n * n0(e.fuel), "diesel", e.date, join("Fuel", what, word));
-    cash("o", "out", n * n0(e.other), "trip", e.date, join("Trip costs", what, word));
+    cash("f", "out", n0(n * (Number(e.fuel) || 0)), "diesel", e.date, join("Fuel", what, word));
+    cash("o", "out", n0(n * (Number(e.other) || 0)), "trip", e.date, join("Trip costs", what, word));
   } else if (e.kind === "tyres") cash("t", "out", n0(e.price), "tyres", e.date, join("Tyres", word), e.party);
   else if (e.kind === "repairs") cash("w", "out", n0(e.price), "workshop", e.date, join((e.items || []).map((x) => txt(x, 60)).join(", "), word) || "Repair", e.party);
   else if (e.kind === "allow") {
