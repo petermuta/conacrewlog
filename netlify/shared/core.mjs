@@ -190,7 +190,7 @@ function mayWrite(user, coll, rec, prev) {
   }
   return true;
 }
-const MEDIA_KEYS = ["photos", "voice", "photo", "file", "licensePhoto"];
+const MEDIA_KEYS = ["photos", "voice", "clip", "photo", "file", "licensePhoto"];
 
 // Apply one phone's changes. Returns the list of records the phone sent that were refused (it gets the office copy back).
 async function applyChanges(kv, book, user, ch) {
@@ -1028,6 +1028,11 @@ export async function handleLog(kv, { method, body }) {
   for (const v of Object.values(body.photos || {})) {
     if (v && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(v)) || v.length > 3e6)) return { status: 400, body: { error: "That photo could not be used. Take it again." } };
   }
+  // a voice note (up to about 2 minutes) and a short video clip (about 20 seconds) from the driver's phone
+  const md = (body && body.media) || {};
+  if (md.voice && (!/^data:audio\/(webm|ogg|mp4|mpeg|aac|x-m4a|wav|3gpp|amr)(;codecs=[\w.,-]+)?;base64,[A-Za-z0-9+/=]+$/.test(String(md.voice)) || md.voice.length > 2.2e6)) return { status: 400, body: { error: "That voice note could not be used. Record a shorter one." } };
+  if (md.clip && (!/^data:video\/(webm|mp4|quicktime|3gpp)(;codecs=[\w.,-]+)?;base64,[A-Za-z0-9+/=]+$/.test(String(md.clip)) || md.clip.length > 4.4e6)) return { status: 400, body: { error: "That video is too long. Record 15 seconds or less." } };
+  if (body.media && typeof body.media !== "object") delete body.media;
   // the road distance since this truck's last entry; looked up here, never taken from the phone
   delete body.legKm;
   if (body.gps && me.truck) body.legKm = await roadLeg(me.truck.spot, body.gps);

@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="Daily log" />
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./apple-touch-icon-w.png" />
-  <link rel="stylesheet" href="./styles.css?v=277" />
+  <link rel="stylesheet" href="./styles.css?v=278" />
   <style>
     body { background: #091726; min-height: 100vh; }
     #log { max-width: 560px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 14px calc(92px + env(safe-area-inset-bottom)); }
@@ -68,12 +68,41 @@
     .lg-enter { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
     textarea.field { height: auto; padding-top: 10px; }
     .lg-wa { margin-top: 12px; display: flex; align-items: center; justify-content: center; min-height: 48px; }
+    /* bottom menu: bold and easy to see */
+    .lg-nav { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); gap: 6px; background: #0f2540; border-top: 2px solid var(--brand); box-shadow: 0 -8px 20px rgba(0,0,0,.4); }
+    .lg-nav button { font-size: 14px; font-weight: 800; letter-spacing: .2px; min-height: 60px; border-radius: 14px; color: #eef4fb; background: rgba(255,255,255,.06); }
+    .lg-nav button svg { width: 27px; height: 27px; stroke-width: 2.5; }
+    .lg-nav [aria-current] { background: var(--brand); color: #1a1205; box-shadow: 0 4px 14px rgba(245,160,74,.45); }
+    .lg-nav [aria-current] u { background: #1a1205; color: #fff; }
+    /* the next thing to do, always just above the menu */
+    .lg-act { position: fixed; left: 0; right: 0; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 19; max-width: 588px; margin: 0 auto; padding: 8px 10px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; background: linear-gradient(to top, #091726 70%, rgba(9,23,38,0)); }
+    .lg-act button { font: inherit; min-height: 62px; border: 0; border-radius: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--brand); color: #1a1205; box-shadow: 0 6px 18px rgba(245,160,74,.35); }
+    .lg-act button b { font-size: 18px; } .lg-act button small { display: block; font-size: 12px; font-weight: 700; opacity: .75; text-align: left; }
+    .lg-act button.end { background: #1f9d61; color: #fff; box-shadow: 0 6px 18px rgba(31,157,97,.35); }
+    .lg-act button.pulse { animation: lgPulse 2.2s ease-in-out infinite; }
+    @keyframes lgPulse { 0%, 100% { box-shadow: 0 6px 18px rgba(245,160,74,.35); } 50% { box-shadow: 0 0 0 6px rgba(245,160,74,.28), 0 6px 18px rgba(245,160,74,.5); } }
+    #log.with-act { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+    /* voice notes and videos */
+    .lg-media { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .lg-media.one { grid-template-columns: 1fr; }
+    .lg-mbtn { font: inherit; min-height: 60px; border: 2px dashed var(--surface-3); border-radius: 14px; background: var(--surface-2); color: var(--text); display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; } .lg-mbtn b { font-size: 16px; } .lg-mbtn span { font-size: 22px; }
+    .lg-clip { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 14px; background: var(--good-soft); } .lg-clip audio { flex: 1; min-width: 0; height: 44px; } .lg-clip video { flex: 1; min-width: 0; max-height: 220px; border-radius: 10px; background: #000; }
+    .lg-clip button, .lg-live2 .js-mdel { flex: none; font: inherit; min-width: 44px; min-height: 44px; border: 0; border-radius: 12px; background: rgba(255,255,255,.1); color: var(--text); cursor: pointer; }
+    .lg-live2 { grid-column: 1 / -1; padding: 10px; border-radius: 14px; background: var(--bad-soft); border: 1px solid rgba(255,139,122,.5); } .lg-live2 video { width: 100%; max-height: 260px; border-radius: 10px; background: #000; display: block; margin-bottom: 8px; }
+    .lg-recbar { display: flex; align-items: center; gap: 10px; } .lg-recbar b { flex: 1; font-size: 18px; font-variant-numeric: tabular-nums; } .lg-dot { width: 12px; height: 12px; border-radius: 50%; background: #ff4d63; animation: lgBlink 1s infinite; } @keyframes lgBlink { 50% { opacity: .2; } }
+    .lg-recbar .btn { min-height: 48px; padding: 0 22px; }
+    .dy-ev audio { display: block; width: 100%; height: 40px; margin-top: 8px; } .dy-ev video { display: block; width: 100%; max-height: 240px; margin-top: 8px; border-radius: 10px; background: #000; }
+    .lg-peek audio { display: block; width: 100%; height: 40px; margin-top: 8px; } .lg-peek video { display: block; width: 100%; max-height: 220px; margin-top: 8px; border-radius: 10px; background: #000; }
+    /* problem list: big buttons to tap */
+    .lg-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+    .lg-pick label { display: flex; align-items: center; min-height: 52px; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--surface-3); background: var(--surface-2); font-weight: 700; font-size: 14px; line-height: 1.25; cursor: pointer; }
+    .lg-pick input { position: absolute; opacity: 0; pointer-events: none; }
+    .lg-pick label:has(input:checked) { border-color: var(--brand); background: rgba(245,160,74,.18); color: #ffd7a8; }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <main id="log"><p>Opening your daily log…</p></main>
-  <script src="./daylog.js?v=277"></script>
-  <script src="./log.js?v=277"></script>
+  <script src="./daylog.js?v=278"></script>
+  <script src="./log.js?v=278"></script>
 </body>
 </html>

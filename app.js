@@ -1589,7 +1589,7 @@ function dlLines(events) {
   const seen = new Set();
   return events.map((e) => {
     const x = e.rec, top = !!x.id && !seen.has(x.id); seen.add(x.id);
-    return `<div class="dy-line"><time>${e.t ? DayLog.clock(e.t) : "Fuel"}</time><div class="dy-ev ${e.icon}"><b>${esc(e.title)}</b>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}${e.gps ? `<a class="dy-map" href="https://www.google.com/maps?q=${e.gps.lat},${e.gps.lng}" target="_blank" rel="noopener">Where it was saved</a>` : ""}${e.photos.length ? `<div class="dy-ph">${e.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(p)}" alt="Photo" /></a>`).join("")}</div>` : ""}</div>
+    return `<div class="dy-line"><time>${e.t ? DayLog.clock(e.t) : "Fuel"}</time><div class="dy-ev ${e.icon}"><b>${esc(e.title)}</b>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}${e.gps ? `<a class="dy-map" href="https://www.google.com/maps?q=${e.gps.lat},${e.gps.lng}" target="_blank" rel="noopener">Where it was saved</a>` : ""}${e.photos.length ? `<div class="dy-ph">${e.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(p)}" alt="Photo" /></a>`).join("")}</div>` : ""}${(e.voice || []).map((a) => `<audio class="dy-au" controls preload="none" src="${esc(a)}"></audio>`).join("")}${(e.clips || []).map((c) => `<video class="dy-vi" controls playsinline preload="metadata" src="${esc(c)}"></video>`).join("")}</div>
       <div class="dy-acts">${top && !DATA.viewingAs ? `<button type="button" class="js-dldel" data-id="${esc(x.id)}" aria-label="Remove this entry">✕</button>` : ""}</div></div>`;
   }).join("");
 }
@@ -1740,7 +1740,7 @@ function bindDaily() {
   on(".js-dlfault", (b) => {
     const t = (DATA.trucks || []).find((x) => x.id === b.dataset.id); if (!t) return;
     const pick = (l, n, o) => `<label class="lbl">${l}<select class="field" name="${n}">${o.map(([v, x]) => `<option value="${esc(v)}">${esc(x)}</option>`).join("")}</select></label>`;
-    openSheet({ title: "Mechanical problem", sub: esc(t.plate), submit: "Report", body: `<label class="lbl">What is wrong?<input class="field" name="part" required /></label>${pick("Can the truck still drive?", "drive", [["yes", "Yes, it can drive"], ["no", "No, it cannot drive"]])}<label class="lbl">Where is the truck?<input class="field" name="place" /></label>${pick("What is happening now?", "status", DayLog.FAULT_STATUS.slice(0, 4).map((v) => [v, v]))}<label class="lbl">Note<textarea class="field" name="note" rows="3"></textarea></label><p class="muted">The driver sees it on his page too, and you can both add updates until it is fixed.</p>`, onSubmit: (fd) => act("add_fault", { truckId: t.id, ...fd }) });
+    openSheet({ title: "Mechanical problem", sub: esc(t.plate), submit: "Report", body: `${pick("What is wrong?", "part", DayLog.FAULTS.map((v) => [v, v]))}${pick("Can the truck still drive?", "drive", [["yes", "Yes, it can drive"], ["no", "No, it cannot drive"]])}<label class="lbl">Where is the truck?<input class="field" name="place" /></label>${pick("What is happening now?", "status", DayLog.FAULT_STATUS.slice(0, 4).map((v) => [v, v]))}<label class="lbl">Note<textarea class="field" name="note" rows="3"></textarea></label><p class="muted">The driver sees it on his page too, and you can both add updates until it is fixed.</p>`, onSubmit: (fd) => act("add_fault", { truckId: t.id, ...fd }) });
   });
   on(".js-dlfuel", (b) => {
     const t = (DATA.trucks || []).find((x) => x.id === b.dataset.id); if (!t) return;

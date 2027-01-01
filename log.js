@@ -9,6 +9,8 @@
   const useKey = () => { let k = ""; try { k = decodeURIComponent(location.hash.slice(1)); } catch (e) {} if (k && k !== box.k) box = { k, queue: [] }; box.queue = box.queue || []; save(); };
   useKey();
   let peek = "", form = null, msg = "", gone = "", here = null, tab = "trip", wheel = "", noPlace = false;
+  // a voice note and a short video for the form that is open
+  let rec = { voice: "", clip: "" }, recording = null;
   // the phone asks for location when he taps Start rolling (or any other entry); only a blocked location is mentioned here
   let place = "";
   const askPlace = async () => { try { const p = await navigator.permissions.query({ name: "geolocation" }), set = () => { const was = place; place = p.state === "denied" ? "off" : ""; if (was !== place && !form && !busyForm()) draw(); }; p.onchange = set; set(); } catch (e) {} };
@@ -42,7 +44,7 @@
     const inp = (l, n, a, val) => `<label class="lbl">${l}<input class="field" name="${n}" ${a || ""} value="${esc(val || "")}" /></label>`;
     const area = (l, n, a) => `<label class="lbl">${l}<textarea class="field" name="${n}" rows="3" ${a || ""}></textarea></label>`;
     const num = 'inputmode="numeric"', time = (l) => inp((l || "Time") + (away ? " (Uganda time)" : ""), "time", 'type="time" required', L.clock());
-    const shot = (n, l) => `<label class="lbl">${l}<input class="field js-shot" type="file" accept="image/*" data-shot="${n}" /></label>`;
+    const shot = (n, l, a) => `<label class="lbl">${l}<input class="field js-shot" type="file" accept="image/*" capture="environment" data-shot="${n}" ${a || ""} /></label>`;
     const pick = (l, n, o, val) => `<label class="lbl">${l}<select class="field" name="${n}" required><option value="">Choose</option>${o.map((x) => { const [a, b] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(a)}" ${a === val ? "selected" : ""}>${esc(b)}</option>`; }).join("")}</select></label>`;
     const yn = (y, n) => [["yes", y], ["no", n]];
     const spare = t.spare ? "" : pick("Is the spare tyre on the truck?", "spare", yn("Yes, the spare is on", "No spare"));
@@ -51,17 +53,67 @@
       start: ["Start day", () => pick("Checked tyres, brakes, lights, oil and water. Is the truck safe?", "safe", yn("Yes, safe to drive", "No, there is a problem")) + inp("Problem or note", "note") + shot("truck", "Photo (optional)")],
       rolling: ["Start rolling", () => time("Time you started rolling") + inp("Going to", "goTo", "required", t.pickup || last.pickup)],
       pickup: ["At pickup", () => time("Time you arrived") + inp("Pickup place", "pickup", "required", t.goTo || last.pickup)],
-      loaded: ["Loaded", () => time("Time you finished loading") + inp("Material", "cargo", "required", last.cargo) + inp("Tonnes", "tonnes", 'inputmode="decimal" required') + spare + shot("s", "Photo of the weighbridge slip (optional)")],
+      loaded: ["Loaded", () => time("Time you finished loading") + inp("Material", "cargo", "required", last.cargo) + spare + shot("load1", "📷 Photo of the loaded truck", "required") + shot("load2", "📷 Another photo (optional)")],
       delivered: ["Delivered", () => inp("Place of delivery", "to", "required", t.to || last.to) + time("Time you delivered") + shot("s", "Photo of the delivery slip (optional)")],
       stop: ["Truck stopped", () => pick("Why did you stop?", "reason", L.REASONS) + time("Time you stopped") + inp("Time you moved again (leave empty if still stopped)", "until", 'type="time"') + inp("Where", "place") + area("More about it", "note") + `<small class="lg-hint">For a breakdown, use Mechanical problem.</small>` + shot("stop", "Photo (optional)")],
-      fault: ["Mechanical problem", () => inp("What is wrong?", "part", "required") + pick("Can the truck still drive?", "drive", yn("Yes, it can drive", "No, it cannot drive")) + time("Time it started") + inp("Where is the truck?", "place") + pick("What is happening now?", "status", L.FAULT_STATUS.slice(0, 4)) + area("More about it", "note") + shot("fault", "Photo (optional)")],
+      fault: ["Mechanical problem", () => `<div class="lbl">What is wrong?<div class="lg-pick">${L.FAULTS.map((x) => `<label><input type="radio" name="part" value="${esc(x)}" required />${esc(x)}</label>`).join("")}</div></div>` + pick("Can the truck still drive?", "drive", yn("Yes, it can drive", "No, it cannot drive")) + time("Time it started") + inp("Where is the truck?", "place") + pick("What is happening now?", "status", L.FAULT_STATUS.slice(0, 4)) + area("More about it", "note") + shot("fault", "Photo (optional)")],
       update: ["Repair update", () => pick("How is the repair going?", "status", L.FAULT_STATUS) + area("What has been done, or what is needed?", "note") + inp("Money spent (UGX), if any", "costUgx", num) + time() + shot("u", "Photo (optional)")],
       tyre: ["Change or fix a tyre", () => `<label class="lbl">What was done<select class="field js-tyre" name="job"><option value="puncture">Puncture fixed</option><option value="new">Tyre changed</option></select></label>` + pick("Tyre position", "position", L.POS) + `<div class="js-new" hidden><div class="js-old"></div><label class="lbl">New tyre: serial number (must be filled in)<input class="field ty-in js-newno" name="newSerial" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="30" /></label><p class="ty-big js-newbig" aria-live="polite">&nbsp;</p><small class="lg-hint">Copy it exactly. Not the size (such as 12.00R20). It locks after you submit.</small><label class="lbl">Why was it changed?<select class="field" name="why">${L.TYRE_WHY.map((w) => `<option>${w}</option>`).join("")}</select></label><label class="lbl">Where is the old tyre?<select class="field" name="keptSpare"><option value="no">Taken away</option><option value="yes">Kept on the truck as the spare</option></select></label>${shot("old", "Photo of the old tyre's serial number")}${shot("new", "Photo of the new tyre's serial number")}</div>` + time() + inp("Note", "note")],
       fuel: ["Fuel", () => inp("Litres", "litres", 'inputmode="decimal" required') + inp("Amount (UGX)", "amountUgx", num) + pick("Did you fill the tank to the top?", "full", yn("Yes, full tank", "No, only some")) + inp("Station", "station") + time() + shot("receipt", "Photo of the receipt")],
       other: ["Anything else", () => area("What happened?", "note", "required") + time() + shot("other", "Photo (optional)")],
       end: ["End day", () => area("Any problem to fix before tomorrow?", "note")],
     }[form.k];
-    return `<form class="card item dy-form">${top(F[0])}${F[1]()}<p class="lg-err" role="alert" hidden></p><p class="lg-auto">${ICON.pin}<span>${noPlace ? "Location is off. Turn it on for this page, so the km are recorded for you." : "The km are recorded for you, from this phone's location."}</span></p><button class="btn btn-primary wide" style="margin-top:14px">Submit</button></form>`;
+    return `<form class="card item dy-form">${top(F[0])}${F[1]()}${mediaHtml(["start", "stop", "fault", "update", "other"].includes(form.k))}<p class="lg-err" role="alert" hidden></p><p class="lg-auto">${ICON.pin}<span>${noPlace ? "Location is off. Turn it on for this page, so the km are recorded for you." : "The km are recorded for you, from this phone's location."}</span></p><button class="btn btn-primary wide" style="margin-top:14px">Submit</button></form>`;
+  }
+  // voice note and video: recorded on the page, small enough to send on weak signal
+  function mediaHtml(video) {
+    const live = recording ? `<div class="lg-live2">${recording.kind === "clip" ? `<video class="js-prev" muted playsinline autoplay></video>` : ""}<div class="lg-recbar"><span class="lg-dot"></span><b class="js-secs">0:00</b><button type="button" class="btn btn-primary js-stop">Stop</button></div></div>` : "";
+    const v = rec.voice ? `<div class="lg-clip"><audio controls src="${esc(rec.voice)}"></audio><button type="button" class="js-mdel" data-m="voice" aria-label="Delete voice note">✕</button></div>` : recording ? "" : `<button type="button" class="lg-mbtn js-rec" data-m="voice"><span>🎤</span><b>Voice note</b></button>`;
+    const c = !video ? "" : rec.clip ? `<div class="lg-clip"><video controls playsinline src="${esc(rec.clip)}"></video><button type="button" class="js-mdel" data-m="clip" aria-label="Delete video">✕</button></div>` : recording ? "" : `<button type="button" class="lg-mbtn js-rec" data-m="clip"><span>🎥</span><b>Video</b></button>`;
+    return `<div class="lg-media ${video ? "" : "one"} js-media">${live}${v}${c}</div>`;
+  }
+  const MAX = { voice: 120, clip: 20 }, CAP = { voice: 1.5e6, clip: 3.2e6 };
+  const toData = (blob) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result || "")); r.onerror = () => ok(""); r.readAsDataURL(blob); });
+  // the office only takes plain types: codecs dropped, Chrome's matroska is webm
+  const plainType = (d, kind) => d.replace(/^data:([^;,]+)[^,]*?;base64,/, (m, t) => "data:" + (/matroska|webm/.test(t) ? (kind === "voice" ? "audio/webm" : "video/webm") : t.startsWith(kind === "voice" ? "audio/" : "video/") ? t : kind === "voice" ? "audio/webm" : "video/webm") + ";base64,");
+  function mediaErr(f, m) { const e = f.querySelector(".lg-err"); if (e) { e.textContent = m; e.hidden = false; } }
+  function redrawMedia(f) { const box = f.querySelector(".js-media"); if (!box) return; box.outerHTML = mediaHtml(!box.classList.contains("one")); bindMedia(f); }
+  function bindMedia(f) {
+    f.querySelectorAll(".js-rec").forEach((b) => { b.onclick = () => startRec(b.dataset.m, f); });
+    f.querySelectorAll(".js-mdel").forEach((b) => { b.onclick = () => { rec[b.dataset.m] = ""; redrawMedia(f); }; });
+    const st = f.querySelector(".js-stop"); if (st && recording) st.onclick = () => recording && recording.mr.state !== "inactive" && recording.mr.stop();
+    const pv = f.querySelector(".js-prev"); if (pv && recording && recording.stream) { pv.srcObject = recording.stream; pv.play().catch(() => {}); }
+  }
+  async function keep(f, kind, blob) {
+    if (!blob || !blob.size) return mediaErr(f, "Nothing was recorded. Try again.");
+    if (blob.size > CAP[kind]) return mediaErr(f, kind === "voice" ? "That voice note is too long. Keep it under 2 minutes." : "That video is too long. Record 15 seconds or less.");
+    const d = await toData(blob); if (!d) return mediaErr(f, "That could not be used. Try again.");
+    rec[kind] = plainType(d, kind); redrawMedia(f);
+  }
+  // no recorder on this phone: use the phone's own camera or voice recorder
+  function pickFile(kind, f) {
+    const i = document.createElement("input"); i.type = "file"; i.accept = kind === "voice" ? "audio/*" : "video/*"; i.setAttribute("capture", kind === "voice" ? "user" : "environment");
+    i.onchange = () => { if (i.files[0]) keep(f, kind, i.files[0]); }; i.click();
+  }
+  async function startRec(kind, f) {
+    const err = f.querySelector(".lg-err"); if (err) err.hidden = true;
+    if (recording) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return pickFile(kind, f);
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia(kind === "voice" ? { audio: true } : { audio: true, video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } } }); }
+    catch (e) { return mediaErr(f, kind === "voice" ? "Allow the microphone to record a voice note." : "Allow the camera to record a video."); }
+    const types = kind === "voice" ? ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"] : ["video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm"];
+    const type = types.find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+    let mr;
+    try { mr = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000, ...(kind === "clip" ? { videoBitsPerSecond: 650000 } : {}) }); }
+    catch (e) { stream.getTracks().forEach((t) => t.stop()); return pickFile(kind, f); }
+    const parts = [], t0 = Date.now();
+    recording = { kind, mr, stream };
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+    const tick = setInterval(() => { const n = Math.floor((Date.now() - t0) / 1000), el = f.querySelector(".js-secs"); if (el) el.textContent = Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0") + " / " + Math.floor(MAX[kind] / 60) + ":" + String(MAX[kind] % 60).padStart(2, "0"); if (n >= MAX[kind] && mr.state !== "inactive") mr.stop(); }, 250);
+    mr.onstop = async () => { clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); recording = null; await keep(f, kind, new Blob(parts, { type: mr.mimeType || type || (kind === "voice" ? "audio/webm" : "video/webm") })); redrawMedia(f); };
+    mr.start(1000);
+    redrawMedia(f);
   }
   // the truck from above: tap a wheel, copy its number, submit. After that it is locked.
   function tyresHtml(v) {
@@ -115,18 +167,17 @@
   // a green step opens to show what he entered; tapped again, it closes
   function peekHtml(t, k, v) {
     const info = L.stepInfo(t, k, v.tank); if (!info) return "";
-    return `<div class="lg-peek"><dl>${info.rows.map(([l, x]) => `<div><dt>${esc(l)}</dt><dd>${esc(x)}</dd></div>`).join("")}</dl>${info.photo ? `<img src="${esc(info.photo)}" alt="Photo" />` : ""}${L.day(t[L.AT[k]]) === L.day() ? `<button type="button" class="js-redo" data-step="${k}" data-id="${esc(t.id)}">Made a mistake? Fill it in again</button>` : ""}</div>`;
+    return `<div class="lg-peek"><dl>${info.rows.map(([l, x]) => `<div><dt>${esc(l)}</dt><dd>${esc(x)}</dd></div>`).join("")}</dl>${(info.photos || (info.photo ? [info.photo] : [])).map((p) => `<img src="${esc(p)}" alt="Photo" />`).join(" ")}${info.voice ? `<audio controls preload="none" src="${esc(info.voice)}"></audio>` : ""}${info.clip ? `<video controls playsinline preload="metadata" src="${esc(info.clip)}"></video>` : ""}${L.day(t[L.AT[k]]) === L.day() ? `<button type="button" class="js-redo" data-step="${k}" data-id="${esc(t.id)}">Made a mistake? Fill it in again</button>` : ""}</div>`;
   }
   // every step is a button: the driver picks the one he needs
   function tripTab(v) {
     const s = v.s, t = s.trip || {}, on = L.STEPS.filter((k) => t[L.AT[k]]), next = L.STEPS.find((k, i) => !t[L.AT[k]] && i > L.STEPS.indexOf(on[on.length - 1]));
     const name = t.pickup || t.goTo || "the pickup", now = { rolling: "Rolling to " + name, pickup: "At " + name, loaded: "Loaded" + (t.cargo ? " with " + t.cargo : "") + ", on the way" }[t.status];
     const left = v.tank && v.tank.left, tk = Number(v.who.truck.tankL) || 0;
-    return `${s.start ? "" : `<button type="button" class="lg-cta" data-form="start"><span><b>Start day</b></span>${ICON.go}</button>`}
-      <section class="card item"><p class="lg-cap">${s.trip ? "Current trip" : "Next trip"}</p><h2>${s.trip ? esc(now) : "Not started"}</h2>${s.trip ? `<p class="muted">Since ${L.clock(t[L.AT[t.status]])}</p>` : ""}
+    return `<section class="card item"><p class="lg-cap">${s.trip ? "Current trip" : "Next trip"}</p><h2>${s.trip ? esc(now) : "Not started"}</h2>${s.trip ? `<p class="muted">Since ${L.clock(t[L.AT[t.status]])}</p>` : ""}
       <div class="lg-steps">${L.STEPS.map((k, i) => { const d = t[L.AT[k]], open = d && peek === t.id + ":" + k; return `<button type="button" class="${d ? "on" : k === next ? "next" : ""} ${open ? "open" : ""}" ${d ? `data-peek="${esc(t.id)}:${k}" aria-expanded="${!!open}"` : `data-form="${k}"`} ${s.trip ? `data-id="${esc(t.id)}"` : ""}><i>${d ? ICON.done : i + 1}</i><span><b>${k === "rolling" && !d ? "Start rolling" : STEP[k]}</b>${d ? `<small>Submitted ${L.clock(d)}</small>` : ""}</span>${k === next ? `<em>Fill in</em>` : ICON.go}</button>${open ? peekHtml(t, k, v) : ""}`; }).join("")}</div></section>
       <section class="card item lg-fuel"><p class="lg-cap">Fuel, by distance</p><div class="lg-two"><div><small>Left in the tank</small><b>${left !== null && left !== undefined ? "about " + L.litres(left) : "After a full tank"}</b></div><div><small>Used today</small><b>${s.usedL >= 1 ? "about " + L.litres(s.usedL) : "0 L"}</b></div></div>${tk && left !== null && left !== undefined ? `<div class="lg-bar"><i style="width:${Math.max(2, Math.min(100, Math.round((left / tk) * 100)))}%"></i></div>` : ""}</section>
-      ${s.start && !s.end ? `<button type="button" class="lg-cta quiet" data-form="end"><span><b>End day</b></span>${ICON.go}</button>` : ""}`;
+`;
   }
   const rows = (list) => `<section class="card item lg-rows">${list.map(([k, l, d, off]) => `<button type="button" data-form="${k}" ${off ? "disabled" : ""}><i class="${k}">${ICON[k] || ICON.tyres}</i><span><b>${l}</b>${d ? `<small>${d}</small>` : ""}</span>${ICON.go}</button>`).join("")}</section>`;
   const reportTab = (s) => `<p class="lg-cap out">What happened?</p>` + rows([["stop", "Truck stopped", s.open ? "Already marked as stopped" : "", s.open], ["fault", "Mechanical problem", ""], ["fuel", "Fuel bought", ""], ["other", "Anything else", ""]]);
@@ -138,7 +189,16 @@
   }
   function line(e, v, lastOf) {
     const x = e.rec, mine = (e.step || lastOf === e) && L.day(e.t) === L.day() && x.kind !== "check" && !(x.kind === "tyre" && x.job === "new");
-    return `<div class="dy-line"><time>${L.clock(e.t)}</time><div class="dy-ev ${e.icon}"><b>${esc(e.title)}</b>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}${v.waiting.has(x.id) ? `<small class="lg-wait">Waiting for signal</small>` : ""}${e.photos.length ? `<div class="dy-ph">${e.photos.map((p) => `<img src="${esc(p)}" alt="Photo" />`).join("")}</div>` : ""}</div><div class="dy-acts">${mine ? `<button type="button" class="js-del" data-id="${esc(x.id)}" data-n="${L.count(x)}" ${e.step ? `data-step="${e.step}" data-was="${esc(x[L.AT[e.step]])}"` : ""} aria-label="Remove this entry">✕</button>` : ""}</div></div>`;
+    return `<div class="dy-line"><time>${L.clock(e.t)}</time><div class="dy-ev ${e.icon}"><b>${esc(e.title)}</b>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}${v.waiting.has(x.id) ? `<small class="lg-wait">Waiting for signal</small>` : ""}${e.photos.length ? `<div class="dy-ph">${e.photos.map((p) => `<img src="${esc(p)}" alt="Photo" />`).join("")}</div>` : ""}${(e.voice || []).map((a) => `<audio controls preload="none" src="${esc(a)}"></audio>`).join("")}${(e.clips || []).map((c) => `<video controls playsinline preload="metadata" src="${esc(c)}"></video>`).join("")}</div><div class="dy-acts">${mine ? `<button type="button" class="js-del" data-id="${esc(x.id)}" data-n="${L.count(x)}" ${e.step ? `data-step="${e.step}" data-was="${esc(x[L.AT[e.step]])}"` : ""} aria-label="Remove this entry">✕</button>` : ""}</div></div>`;
+  }
+  // the one thing to do next, just above the menu on every tab: start the day, the next trip step, or a new trip / end the day
+  function actBar(s) {
+    if (s.end) return "";
+    const t = s.trip || {}, on = L.STEPS.filter((k) => t[L.AT[k]]), next = s.trip ? L.STEPS.find((k, i) => !t[L.AT[k]] && i > L.STEPS.indexOf(on[on.length - 1])) : "";
+    const b = (k, label, cap, cls, id) => `<button type="button" class="${cls || ""}" data-form="${k}" ${id ? `data-id="${esc(id)}"` : ""}><span>${cap ? `<small>${cap}</small>` : ""}<b>${label}</b></span>${ICON.go}</button>`;
+    if (!s.start) return `<div class="lg-act">${b("start", "Start day", "", "pulse")}</div>`;
+    if (next) return `<div class="lg-act">${b(next, next === "rolling" ? "Start rolling" : STEP[next], "Next · tap when done", "pulse", t.id)}</div>`;
+    return `<div class="lg-act">${b("rolling", "New trip", "", "")}${b("end", "End day", "", "end")}</div>`;
   }
   // a page that cannot be drawn from what is saved on the phone must still fetch the office copy
   function draw() { try { paint(); } catch (e) { console.error(e); root.innerHTML = `<h1>Daily log</h1><p class="lg-note wait">Opening your daily log…</p>`; } }
@@ -155,21 +215,23 @@
       ${failed.map((q) => `<p class="lg-note wait">Not saved: ${esc(q.error)} <button type="button" class="js-drop" data-at="${esc(q.body.at)}">OK</button></p>`).join("")}`;
     const live = `${s.open ? `<div class="lg-live"><div><b>Stopped: ${esc(s.open.reason)}</b><small>Since ${L.clock(s.open.startAt)}, ${L.span(Date.now() - Date.parse(s.open.startAt))}</small></div><button type="button" class="js-move" data-id="${esc(s.open.id)}">Moving again</button></div>` : ""}
       ${s.faults.map((x) => `<div class="lg-live"><div><b>${esc(x.part)}</b><small>${esc(x.status)}, since ${esc(L.dayName(L.day(x.startAt)))} ${L.clock(x.startAt)}</small></div><button type="button" data-form="update" data-id="${esc(x.id)}">Update</button></div>`).join("")}`;
+    const act = actBar(s);
     const body = tab === "report" ? reportTab(s) : tab === "tyres" ? rows([["tyre", "Change or fix a tyre", ""]]) + tyresHtml(v) : tab === "today" ? todayTab(v) : tripTab(v);
     root.innerHTML = form ? `${head}${notes}${formHtml(v)}` : `${head}${notes}${live}${body}
       <p class="lg-foot">The office sees what you submit, and where you submitted it.</p>${place === "off" ? `<p class="lg-foot">Location is off for this page. Turn it on in the phone settings, so the km are recorded.</p>` : ""}
-      <nav class="lg-nav" aria-label="Daily log">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ""}>${ICON[k]}<span>${l}</span>${k === "tyres" && left ? `<u aria-label="${left} not recorded">${left}</u>` : k === "report" && (s.open || s.faults.length) ? `<u class="dot"></u>` : ""}</button>`).join("")}</nav>`;
+      ${act}<nav class="lg-nav" aria-label="Daily log">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ""}>${ICON[k]}<span>${l}</span>${k === "tyres" && left ? `<u aria-label="${left} not recorded">${left}</u>` : k === "report" && (s.open || s.faults.length) ? `<u class="dot"></u>` : ""}</button>`).join("")}</nav>`;
+    root.classList.toggle("with-act", !form && !!act);
     root.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { tab = b.dataset.tab; msg = ""; wheel = ""; draw(); window.scrollTo(0, 0); }; });
-    root.querySelectorAll("[data-form]").forEach((b) => { b.onclick = () => { form = { k: b.dataset.form, id: b.dataset.id }; msg = ""; here = locate(); draw(); window.scrollTo(0, 0); }; });
+    root.querySelectorAll("[data-form]").forEach((b) => { b.onclick = () => { form = { k: b.dataset.form, id: b.dataset.id }; rec = { voice: "", clip: "" }; msg = ""; here = locate(); draw(); window.scrollTo(0, 0); }; });
     const on = (q, fn) => root.querySelectorAll(q).forEach((b) => { b.onclick = () => fn(b); });
-    on(".js-close", () => { form = null; draw(); window.scrollTo(0, 0); });
+    on(".js-close", () => { if (recording) { try { recording.mr.onstop = null; recording.mr.stop(); recording.stream.getTracks().forEach((t) => t.stop()); } catch (e) {} recording = null; } rec = { voice: "", clip: "" }; form = null; draw(); window.scrollTo(0, 0); });
     on(".js-drop", (b) => { box.queue = box.queue.filter((q) => q.body.at !== b.dataset.at); save(); draw(); });
     on("[data-peek]", (b) => { peek = peek === b.dataset.peek ? "" : b.dataset.peek; msg = ""; draw(); });
     on(".js-redo", (b) => { const t = view().s.trip, k = b.dataset.step; if (!t) return; const was = t[L.AT[k]], more = L.STEPS.filter((x) => t[L.AT[x]]).length > 1; peek = ""; form = { k, id: more ? t.id : undefined }; here = locate(); push({ op: "remove", id: t.id, step: k, was }); });
     on(".js-move", (b) => push({ op: "move", id: b.dataset.id }));
     on(".js-del", (b) => { if (b.textContent !== "Remove?") { b.textContent = "Remove?"; setTimeout(() => { b.textContent = "✕"; }, 4000); return; } push({ op: "remove", id: b.dataset.id, n: Number(b.dataset.n), step: b.dataset.step, was: b.dataset.was }); });
     const ty = root.querySelector(".js-tyre"); if (ty) bindChange(ty.closest("form"), v);
-    const f = root.querySelector("form"); if (f && f.matches(".js-tyres")) bindTyres(f); else if (f) f.onsubmit = (ev) => { ev.preventDefault(); submit(f); };
+    const f = root.querySelector("form"); if (f && f.matches(".js-tyres")) bindTyres(f); else if (f) { f.onsubmit = (ev) => { ev.preventDefault(); submit(f); }; bindMedia(f); }
   }
   function push(b) { box.queue.push({ body: { ...b, at: new Date().toISOString() } }); save(); msg = ""; draw(); flush(); }
   // the phone's place, if the driver allows it; never holds up a save for long
@@ -190,9 +252,11 @@
   async function submit(f) {
     const btn = f.querySelector("button.btn-primary"), err = f.querySelector(".lg-err"), k = form.k;
     const fail = (m) => { err.textContent = m; err.hidden = false; btn.disabled = false; btn.textContent = "Submit"; };
+    if (recording) return fail("Tap Stop to finish the recording first.");
     btn.disabled = true; btn.textContent = "Submitting…"; err.hidden = true;
     const b = Object.fromEntries([...new FormData(f)].filter(([, v]) => typeof v === "string"));
     b.at = new Date().toISOString(); b.photos = {};
+    if (rec.voice || rec.clip) b.media = { ...(rec.voice ? { voice: rec.voice } : {}), ...(rec.clip ? { clip: rec.clip } : {}) };
     b.cid = newId();
     if (STEP[k]) Object.assign(b, { op: "step", step: k, id: form.id });
     else if (k === "update") Object.assign(b, { op: "update", id: form.id });
@@ -204,7 +268,7 @@
     const sent = !box.queue.some((q) => q.body === b);
     btn.textContent = sent ? "✓ Submitted" : "Saved, waiting for signal"; btn.classList.add(sent ? "lg-sent" : "lg-held");
     await new Promise((ok) => setTimeout(ok, 900));
-    form = null; msg = sent ? (b.gps ? "Submitted. The office can see it." : "Submitted, but without the km. Turn on location for this page.") : ""; draw(); window.scrollTo({ top: 0, behavior: "smooth" });
+    form = null; rec = { voice: "", clip: "" }; msg = sent ? (b.gps ? "Submitted. The office can see it." : "Submitted, but without the km. Turn on location for this page.") : ""; draw(); window.scrollTo({ top: 0, behavior: "smooth" });
   }
   // put one entry on the phone and send it; returns what is wrong, or nothing
   async function sendOne(b) {
@@ -247,7 +311,7 @@
     // never wipe a form someone is filling in
     if (!quiet && !busyForm()) draw();
   }
-  const busyForm = () => { const f = root.querySelector("form"); return !!f && [...f.elements].some((x) => x === document.activeElement || (x.type === "file" ? x.files.length : /INPUT|TEXTAREA/.test(x.tagName) ? x.value !== x.defaultValue : x.tagName === "SELECT" ? x.selectedIndex > 0 : false)); };
+  const busyForm = () => { const f = root.querySelector("form"); return !!f && (!!recording || !!rec.voice || !!rec.clip || [...f.elements].some((x) => x === document.activeElement || (x.type === "file" ? x.files.length : x.type === "radio" ? x.checked : /INPUT|TEXTAREA/.test(x.tagName) ? x.value !== x.defaultValue : x.tagName === "SELECT" ? x.selectedIndex > 0 : false))); };
   addEventListener("hashchange", () => { useKey(); gone = ""; form = null; tab = "trip"; wheel = ""; msg = ""; draw(); flush(); });
   addEventListener("online", () => flush());
   document.addEventListener("visibilitychange", () => { if (!document.hidden) flush(); });
