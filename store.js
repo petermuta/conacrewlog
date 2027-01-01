@@ -122,7 +122,7 @@ function storeBook(db) {
 }
 const hasAdmin = (db) => !!(db && (db.users || []).some((u) => u.role === "admin"));
 function pruneFleet(db) {
-  ["users", "trucks", "drivers", "jobs", "jobsTrash", "fuelLogs", "fleetTasks", "inspections", "issues", "services", "disbursements", "contractors", "sellers", "mills", "caneBuys", "caneSales", "caneExpenses", "blocks", "farmWorks", "fruitSales", "cash", "payStubs", "notifications", "moneyRequests", "receivables", "harvests", "fieldLogs", "farmInputs", "docs", "bookings", "parts", "capital"].forEach((k) => {
+  ["users", "trucks", "drivers", "jobs", "jobsTrash", "fuelLogs", "fleetTasks", "inspections", "issues", "services", "disbursements", "contractors", "sellers", "mills", "caneBuys", "caneSales", "caneExpenses", "blocks", "farmWorks", "fruitSales", "cash", "payStubs", "notifications", "moneyRequests", "receivables", "payables", "harvests", "fieldLogs", "farmInputs", "docs", "bookings", "parts", "capital"].forEach((k) => {
     if (!db[k]) db[k] = [];
   });
   if (!db.blocks.length) {
@@ -402,6 +402,7 @@ function scopedDb(db, user) {
       stockKg: fruitStock(db),
       cash: db.cash,
       receivables: db.receivables || [],
+      payables: db.payables || [],
       disbursements: db.disbursements || [],
       caneSales: db.caneSales || [],
       caneExpenses: db.caneExpenses || [],
@@ -2209,6 +2210,7 @@ function applyAction(db, user, body) {
   if (action === "delete_cash") {
     const row = (db.cash || []).find((c) => c.id === body.id);
     if (!row) return;
+    if (String(row.refId || "").startsWith("roadmap:")) throw new Error("This came from the 2027 roadmap. Change or remove it there.");
     if (row.refId || row.bookingId || ["load_income", "advance_return"].includes(row.category)) throw new Error("This entry was made from another record. Undo it from that record's page.");
     db.cash = db.cash.filter((c) => c.id !== body.id);
     if (db.receivables) db.receivables = db.receivables.filter((r) => r.cashId !== body.id);
@@ -2740,6 +2742,7 @@ function applyAction(db, user, body) {
   if (action === "record_receipt") {
     if (!db.receivables) db.receivables = [];
     const rec = db.receivables.find((r) => r.id === body.id);
+    if (rec && String(rec.id).startsWith("rm-")) throw new Error("This came from the 2027 roadmap. Mark it paid there.");
     if (!rec) throw new Error("Not found");
     rec.status = "paid";
     rec.paidDate = todayStr();

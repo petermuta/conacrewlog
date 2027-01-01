@@ -2831,6 +2831,7 @@ function moneyOutThere(biz) {
   if (!biz || biz === "passion") (DATA.fruitSales || []).filter((s) => (s.amountUgx || 0) > (s.paidUgx || 0)).forEach((s) => owedUs.push({ what: "Fruit " + s.kg + " kg", who: s.buyer, amt: (s.amountUgx || 0) - (s.paidUgx || 0), tag: "passion", date: s.date }));
   (DATA.receivables || []).filter((r) => r.status === "open" && (!biz || r.tag === biz)).forEach((r) => owedUs.push({ what: r.note || "Receivable", who: "", amt: r.amountUgx, tag: r.tag, date: r.date }));
   const weOwe = [];
+  (DATA.payables || []).filter((r) => r.status === "open" && (!biz || r.tag === biz)).forEach((r) => weOwe.push({ what: r.note || "Debt", who: r.payeeName || "", amt: r.amountUgx, tag: r.tag, date: r.date }));
   if (!biz || biz === "sugarcane") (DATA.caneBuys || []).filter((b) => !b.sellerPaid && b.buyPriceUgx).forEach((b) => { const s = (DATA.sellers || []).find((x) => x.id === b.sellerId); weOwe.push({ what: "Cane seller · " + (b.location || ""), who: s ? s.name : "", amt: b.buyPriceUgx, tag: "sugarcane", date: b.date || "" }); });
   const payWait = [];
   if (typeof owedTo === "function") {
@@ -3252,6 +3253,7 @@ function viewMoney(tag, mode) {
   if (!biz || biz === "passion") (DATA.fruitSales || []).filter((s) => (s.amountUgx || 0) > (s.paidUgx || 0)).forEach((s) => owedUs.push({ what: "Fruit " + s.kg + " kg", who: s.buyer, amt: (s.amountUgx || 0) - (s.paidUgx || 0), tag: "passion", date: s.date }));
   (DATA.receivables || []).filter((r) => r.status === "open" && (!biz || r.tag === biz)).forEach((r) => owedUs.push({ what: r.note || "Receivable", who: "", amt: r.amountUgx, tag: r.tag, date: r.date }));
   const weOwe = [];
+  (DATA.payables || []).filter((r) => r.status === "open" && (!biz || r.tag === biz)).forEach((r) => weOwe.push({ what: r.note || "Debt", who: r.payeeName || "", amt: r.amountUgx, tag: r.tag, date: r.date }));
   if (!biz || biz === "sugarcane") (DATA.caneBuys || []).filter((b) => !b.sellerPaid && b.buyPriceUgx).forEach((b) => { const s = (DATA.sellers || []).find((x) => x.id === b.sellerId); weOwe.push({ what: "Cane seller · " + (b.location || ""), who: s ? s.name : "", amt: b.buyPriceUgx, tag: "sugarcane", date: b.date || "" }); });
   const payWait = [];
   if (typeof owedTo === "function") {
