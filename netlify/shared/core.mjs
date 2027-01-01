@@ -17,7 +17,7 @@ const TOMBSTONE_DAYS = 180;
 const LOCAL_ONLY = new Set(["updatedAt", "mediaTrimmedAt", "_meta"]);
 const SERVER_ONLY = new Set(["loginLog"]); // phones can't write these
 const MAIN_ADMIN_ONLY = new Set(["users", "trustedDevices", "payInfo", "taxInfo"]); // only the main admin can change logins
-const ADMIN_ONLY = new Set(["bookings", "parts"]); // client booking requests: admin and Admin II only
+const ADMIN_ONLY = new Set(["bookings", "parts", "payables"]); // client booking requests: admin and Admin II only
 
 export const isMainAdmin = (u) => !!u && u.role === "admin" && !u.assistant;
 export function phoneKey(v) {
@@ -38,7 +38,7 @@ export async function loadBook(kv) {
   return { book: JSON.parse(got.text), etag: got.etag };
 }
 // read-modify-write with a retry if another phone saved at the same moment
-async function updateBook(kv, fn) {
+export async function updateBook(kv, fn) {
   for (let i = 0; i < 6; i++) {
     const { book, etag } = await loadBook(kv);
     const res = await fn(book);
@@ -115,7 +115,7 @@ async function readMedia(kv, key) {
 }
 
 // ---------- the book ----------
-function meta(book) {
+export function meta(book) {
   if (!book._meta) book._meta = { seq: 0, top: {}, del: {} };
   if (!book._meta.top) book._meta.top = {};
   if (!book._meta.del) book._meta.del = {};
