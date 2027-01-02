@@ -6,6 +6,7 @@
 import crypto from "node:crypto";
 import webpush from "web-push";
 import "../../daylog.js"; // the daily log rules, shared with the phones
+import { FRESH_ID, COPY_KEY, freshFleet } from "./clean-2027.mjs";
 
 const DayLog = globalThis.DayLog;
 
@@ -544,16 +545,17 @@ export async function handleSync(kv, { method, token, body, ip, geo }) {
     if (!seen[who.user.id]) { seen[who.user.id] = waitingFor(book, who.user).map((x) => x.key); await kv.set("push/seen", JSON.stringify(seen), {}); }
     return { status: 200, body: { ok: true } };
   }
-  if (op === "backup_status" || op === "backup_now" || op === "backup_download") {
+  if (op === "backup_status" || op === "backup_now" || op === "backup_download" || op === "backup_old") {
     const { book } = await loadBook(kv);
     const who = await readToken(kv, book, token);
     if (!who || !isMainAdmin(who.user)) return { status: 403, body: { error: "Only the main admin can use backups" } };
     if (op === "backup_now") { const r = await runBackup(kv, "by " + who.user.name); return { status: 200, body: r }; }
     if (op === "backup_download") return { status: 200, body: { ok: true, savedAt: new Date().toISOString(), book: exportCopy(book) } };
+    if (op === "backup_old") { const g = await kv.get(COPY_KEY); return g ? { status: 200, body: { ok: true, book: exportCopy(JSON.parse(g.text)) } } : { status: 404, body: { error: "No old records were kept" } }; }
     const last = await kv.get("backup/last");
     const daily = kv.list ? (await kv.list("backup/daily/")).sort().reverse() : [];
     const months = kv.list ? (await kv.list("backup/month/")).sort().reverse() : [];
-    return { status: 200, body: { last: last ? JSON.parse(last.text) : null, daily: daily.map((k) => k.slice(13)), months: months.map((k) => k.slice(13)) } };
+    return { status: 200, body: { last: last ? JSON.parse(last.text) : null, daily: daily.map((k) => k.slice(13)), months: months.map((k) => k.slice(13)), old: (await kv.has(COPY_KEY)) ? (meta(book).mig || {})[FRESH_ID] || null : null } };
   }
   if (op === "reset") return { status: 410, body: { error: "Start fresh was used for launch and is now turned off." } };
   if (op === "reset_disabled") {
@@ -645,7 +647,9 @@ export async function handleSync(kv, { method, token, body, ip, geo }) {
       const has = Object.keys(ch.set || {}).some((k) => (ch.set[k] || []).length) || Object.keys(ch.del || {}).some((k) => (ch.del[k] || []).length) || Object.keys(ch.top || {}).length;
       let cleaned = null;
       if (!(meta(book).mig || {})[CLEAN_ID]) { await kv.set("backup/before-" + CLEAN_ID, JSON.stringify(book), {}); cleaned = cleanStart(book); }
-      const mig = migrateBook(book) || !!cleaned;
+      let fresh = null; // fleet clean start, 1 January 2027: the copy first, then the old records
+      if (!(meta(book).mig || {})[FRESH_ID]) { if (!(await kv.has(COPY_KEY))) await kv.set(COPY_KEY, JSON.stringify(book), {}); if (await kv.has(COPY_KEY)) { meta(book).mig = meta(book).mig || {}; try { const c = structuredClone(book); fresh = freshFleet(c, (b, t) => DayLog.fuelBook(b, t).left); Object.assign(book, c); } catch (e) { fresh = null; console.error("fleet clean start not done", e); } } }
+      const mig = migrateBook(book) || !!cleaned || !!fresh;
       if (cleaned) out = { cleaned: true };
       let refused = null;
       if (has) refused = await applyChanges(kv, book, who.user, ch);
