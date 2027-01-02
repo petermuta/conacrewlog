@@ -29,7 +29,7 @@ export function rowsFor(book, id, e) {
     const d = Math.max(1, Math.min(31, n0(e.days))), what = "Allowance · " + d + (d > 1 ? " days" : " day");
     cash("d", "out", d * n0(e.driver), "employee_pay", e.date, join(what, "Driver"), drv.name || "Driver");
     cash("b", "out", d * n0(e.boy), "employee_pay", e.date, join(what, "Turnboy"), "Turnboy");
-    cash("m", "out", d * n0(e.misc), "trip", e.date, "Other costs · " + d + (d > 1 ? " days" : " day"));
+    cash("m", "out", d * n0(e.misc), "trip", e.date, join(word || "Other costs", d + (d > 1 ? " days" : " day")));
   } else if (e.kind === "debt") {
     const pays = (Array.isArray(e.pays) ? e.pays : []).slice(0, 60), left = Math.max(0, n0(e.price) - pays.reduce((s, p) => s + n0(p.a), 0));
     const note = join(txt(e.what, 40), (e.items || []).map((x) => txt(x, 60)).join(", "), word);
