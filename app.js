@@ -2907,46 +2907,6 @@ function bars(list, tone, dir) {
   return list.length ? list.map((x) => `<button type="button" class="mbar js-mgroup" data-dir="${dir}" data-g="${x.k}"><div class="mbar-r"><span>${esc(x.name)}</span><span><b>${ugx(x.amt)}</b> <small>· ${x.n}</small></span></div><div class="mbar-t"><i style="width:${Math.max(3, Math.round((x.amt / max) * 100))}%;background:${tone}"></i></div></button>`).join("") : `<p class="muted" style="margin:10px 0">Nothing yet.</p>`;
 }
 function moneySeenBase() { try { return localStorage.getItem("moneySeen") || ""; } catch (e) { return ""; } }
-// Where the cash is (all time): earned + owner's own money − paid out (split by whose money paid) − money with the team
-function cashStory(biz) { return cashCard(cashNumbers(biz)); }
-function cashNumbers(biz) {
-  const inBiz = (c) => !biz || c.tag === biz || (biz === "overhead" && !["trucking", "sugarcane", "passion"].includes(c.tag));
-  const counted = flowRows(biz, "", "all", "").filter(countsInTotals);
-  const earned = counted.filter((c) => c.direction === "in").reduce((x, c) => x + (c.amountUgx || 0), 0);
-  const outs = counted.filter((c) => c.direction === "out");
-  const paid = outs.reduce((x, c) => x + (c.amountUgx || 0), 0);
-  const caps = (DATA.capital || []).filter((c) => c.kind !== "asset" && inBiz(c));
-  const own = caps.reduce((x, c) => x + (c.amountUgx || 0), 0);
-  // expenses paid with own money: marked when saved, or matched to an "own money" capital entry of the same amount near the same day
-  const free = caps.filter((k) => /own money/i.test(k.note || ""));
-  const ownPaid = [];
-  outs.forEach((c) => {
-    if (c.ownMoney) { ownPaid.push(c); const i = free.findIndex((k) => k.amountUgx === c.amountUgx && k.tag === c.tag); if (i >= 0) free.splice(i, 1); return; }
-  });
-  outs.forEach((c) => {
-    if (c.ownMoney || !String(c.id).startsWith("k")) return;
-    const i = free.findIndex((k) => k.amountUgx === c.amountUgx && k.tag === c.tag && Math.abs((new Date(k.date) - new Date(c.date)) / 864e5) <= 7 && (!c.payeeName || String(k.note).toLowerCase().includes(String(c.payeeName).toLowerCase())));
-    if (i >= 0) { ownPaid.push(c); free.splice(i, 1); }
-  });
-  const fromOwn = ownPaid.reduce((x, c) => x + (c.amountUgx || 0), 0);
-  const bal = (DATA.cash || []).filter(inBiz).reduce((x, c) => x + (c.direction === "in" ? 1 : -1) * (c.amountUgx || 0), 0) + own;
-  const team = earned + own - paid - bal; // floats sent and not yet spent or returned
-  const who = [...new Set(ownPaid.map((c) => c.payeeName).filter(Boolean))].slice(0, 3).join(", ");
-  return { bal, team, earned, own, paid, fromOwn, who, ownIds: new Set(ownPaid.map((c) => c.id)) };
-}
-function cashCard(n) {
-  const { bal, team, earned, own, paid, fromOwn, who } = n;
-  const line = (l, v, cls, sub) => `<div class="cs-line${sub ? " sub" : ""}"><span>${l}</span><b class="${cls || ""}">${v}</b></div>`;
-  return `<div class="card cs-card">
-    <span class="mx-lbl">Where the cash is · all time</span>
-    <div class="cs-top"><span>Cash in the business</span><b class="${bal < 0 ? "neg" : ""}">${signed(bal)}</b></div>
-    ${line("Earned (money in)", "+" + ugx(earned), "pos")}
-    ${line("Your own money put in (capital)", "+" + ugx(own), "gold-t")}
-    ${line("Paid out", "−" + ugx(paid), "neg")}
-    ${fromOwn ? line("from your own money" + (who ? " · " + esc(who) : ""), ugx(fromOwn), "", 1) + line("from business money", ugx(paid - fromOwn), "", 1) : ""}
-    ${Math.abs(team) >= 1 ? line(team > 0 ? "With the team (floats not yet spent)" : "Returned or moved", (team > 0 ? "−" : "+") + ugx(Math.abs(team)), "", 0) : ""}
-  </div>`;
-}
 function viewMoneyHome(tag) {
   // One page, four questions: how much do I have, how did this period go, who owes whom, what happened lately
   const period = sessionStorage.getItem("flowPeriod") || "month";
@@ -2955,7 +2915,6 @@ function viewMoneyHome(tag) {
   const [, , plabel] = periodRange(period);
   const pl = plOf(flowRows(biz, "", period, ""));
   const admin = DATA.me.role === "admin";
-  const cash = admin ? cashNumbers(biz) : null;
   const o = moneyOutThere(biz);
   // who owes whom: to collect, then to pay (salaries due and coming soon, sellers, team requests)
   const rows = [];
@@ -2969,11 +2928,6 @@ function viewMoneyHome(tag) {
       <select class="field js-flow mh-period" data-k="flowPeriod" aria-label="Period">${[["week", "This week"], ["month", "This month"], ["lastmonth", "Last month"], ["quarter", "This quarter"], ["year", "This year"], ["all", "All time"]].map(([k, l]) => `<option value="${k}" ${period === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="mo-chips">${bizBtn.map(([k, l]) => `<button type="button" class="mo-chip ${biz === k ? "on" : ""}" data-flowbiz="${k}">${l}</button>`).join("")}</div>
     ${moneyNeedsYou()}
-    ${cash ? `<details class="card mo-card mo-cash"><summary>
-        <span class="mo-row"><span>Cash you have</span><b class="${cash.bal < 0 ? "neg" : ""}">${signed(cash.bal)}</b><i class="mo-chev" aria-hidden="true">›</i></span>
-        ${cash.team > 0 ? `<span class="mo-sub">+ ${ugx(cash.team)} with the team</span>` : ""}</summary>
-        ${cashCard(cash).replace(/^<div class="card cs-card">\s*<span class="mx-lbl">[^<]*<\/span>\s*<div class="cs-top">[\s\S]*?<\/div>/, '<div class="cs-in">')}
-      </details>` : ""}
     <a class="card mo-card mo-month" href="#money-tx"><span class="mo-q">${esc(plabel)}<i class="mo-chev" aria-hidden="true">›</i></span>
       <span class="mo-three"><span><small>Came in</small><b class="pos">${ugx(pl.inn).replace("UGX ", "")}</b></span><span><small>Went out</small><b class="neg">${ugx(pl.out).replace("UGX ", "")}</b></span><span><small>${pl.profit < 0 ? "Lost" : "Made"}</small><b class="${pl.profit < 0 ? "neg" : ""}">${ugx(Math.abs(pl.profit)).replace("UGX ", "")}</b></span></span>
       </a>
@@ -3347,7 +3301,6 @@ async function moneyReportPdf() {
   const range = from === "0000-00-00" ? "All time" : day(from) + " to " + day(to === "9999-99-99" ? todayYmd() : to);
   const bizName = biz ? BIZ_LABEL[biz] || biz : "All businesses";
   const pl = plOf(flowRows(biz, "", period, ""));
-  const cash = cashNumbers(biz);
   const o = moneyOutThere(biz);
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
@@ -3382,8 +3335,8 @@ async function moneyReportPdf() {
   const R = (...i) => { const c = {}; i.forEach((k) => { c[k] = { halign: "right" }; }); c._right = i; return c; };
   // 1. Summary boxes
   const heldNow = (DATA.disbursements || []).filter((f) => f.status !== "closed" && f.status !== "declined" && (!biz || f.tag === biz)).reduce((t, f) => t + advLeft(f).left, 0);
-  const boxes = [["Cash you have", cash.bal, NAVY], ["With the team (floats)", heldNow, GOLD], ["Came in · " + plabel, pl.inn, GREEN], ["Went out · " + plabel, pl.out, RED], [(pl.profit < 0 ? "Lost" : "Made") + " · " + plabel, pl.profit, pl.profit < 0 ? RED : GREEN]];
-  const bw = (W - 72 - 4 * 10) / 5;
+  const boxes = [["With the team (floats)", heldNow, GOLD], ["Came in · " + plabel, pl.inn, GREEN], ["Went out · " + plabel, pl.out, RED], [(pl.profit < 0 ? "Lost" : "Made") + " · " + plabel, pl.profit, pl.profit < 0 ? RED : GREEN]];
+  const bw = (W - 72 - (boxes.length - 1) * 10) / boxes.length;
   boxes.forEach(([t, v, col], i) => {
     const x = 36 + i * (bw + 10);
     doc.setDrawColor(211, 221, 231); doc.roundedRect(x, y - 10, bw, 50, 6, 6, "S");
@@ -3396,10 +3349,6 @@ async function moneyReportPdf() {
   const byBiz = tags.map((t) => { const p = plOf(flowRows(t, "", period, "")); return [BIZ_LABEL[t] || t, n(p.inn), n(p.out), sn(p.profit)]; });
   section("How each business did · " + plabel, "Came in = money earned or received. Went out = every cost and payment. Made = came in minus costs (investments are not counted as costs).",
     ["Business", "Came in (UGX)", "Went out (UGX)", "Made (UGX)"], byBiz, biz ? null : ["Total", n(pl.inn), n(pl.out), sn(pl.profit)], NAVY, R(1, 2, 3));
-  // 3. Where the cash is
-  section("Where the cash is · all time", "Cash you have = earned + your own money put in - paid out - money still with the team. Money you paid from your own pocket doesn't reduce the business's cash.",
-    ["", "UGX"], [["Earned (money in)", n(cash.earned)], ["+ Your own money put in (capital)", n(cash.own)], ["- Paid out", n(cash.paid)], ["      of which from your own money" + (cash.who ? " (" + cash.who + ")" : ""), n(cash.fromOwn)], ["      of which from business money", n(cash.paid - cash.fromOwn)], ["- Still with the team (floats)", n(Math.max(0, cash.team))]],
-    ["Cash you have", sn(cash.bal)], NAVY, R(1));
   // 4. Who owes whom
   const owe = [];
   o.owedUs.forEach((x) => owe.push(["To collect", x.who || "", x.what || "", n(x.amt)]));
