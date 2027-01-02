@@ -3549,7 +3549,7 @@ function calBook() {
   if (scope === "all") {
     (DATA.drivers || []).filter((d) => driverPlan(d) !== "trip" && d.payDay).forEach((d) => {
       for (let i = -2; i <= 3; i++) {
-        const ym = thisMonth(i), due = payDayOf(d, ym);
+        const ym = thisMonth(i), due = payDayOf(d, ym); if (ym < PAY_START) continue;
         const paid = (DATA.payStubs || []).some((s) => s.personId === d.id && s.kind === "month" && s.refId === ym && realPaid(s));
         add(due, { biz: "fleet", title: `Pay day · ${d.name}`, sub: `Salary ${monthName(ym)}${d.monthRateUgx ? " · " + ugx(d.monthRateUgx) : ""}`, status: paid ? "paid" : due <= todayYmd() ? "due" : "", href: "#money-pay" });
       }
@@ -4059,7 +4059,7 @@ function payoutText(p) {
   if (m === "bank") return `${METHOD_LABEL.bank} · ${esc(p.bankName || "")} ${esc(p.bankAccount || "")}${who}`;
   return `${METHOD_LABEL[m] || label(m)}${p.payPhone ? " · " + esc(p.payPhone) : ""}${who}`;
 }
-const PAY_START = "2026-10"; // clean start: salaries before October 2026 were settled outside the app
+const PAY_START = "2027-01"; // clean start: pay before January 2027 is settled
 function deliveredOn(j) {
   return j.deliveredAt || (j.dropAt || "").slice(0, 10) || j.paidAt || j.startDate || "";
 }
@@ -4870,18 +4870,21 @@ async function loadBackups() {
     ${last ? `<p style="margin:10px 0 0">Last copy <b>${whenShort(last.at)}</b> <span class="muted">· ${Math.max(1, Math.round(last.bytes / 1024)).toLocaleString()} KB · ${esc(last.why)}</span></p>` : ""}
     ${s ? `<p class="muted" style="margin:4px 0 0">${s.daily.length} daily · ${s.months.length} monthly</p>` : ""}
     <div class="grid g2" style="margin-top:12px"><button type="button" class="btn btn-ghost js-bk-now">Back up now</button><button type="button" class="btn btn-primary js-bk-dl">Download a copy</button></div>
+    ${s && s.old ? `<button type="button" class="btn btn-ghost wide js-bk-old" style="margin-top:10px">Fleet records before 2027 · ${s.old.n}</button>` : ""}
   </div>`;
   box.querySelector(".js-bk-now").onclick = async (e) => { const b = e.target; b.disabled = true; b.textContent = "Saving…"; try { await backupCall("backup_now"); loadBackups(); } catch (x) { notice(x.message); b.disabled = false; b.textContent = "Back up now"; } };
-  box.querySelector(".js-bk-dl").onclick = async (e) => {
-    const b = e.target; b.disabled = true; b.textContent = "Preparing…";
+  const get = (op, name) => async (e) => {
+    const b = e.target, was = b.textContent; b.disabled = true; b.textContent = "Preparing…";
     try {
-      const j = await backupCall("backup_download");
+      const j = await backupCall(op);
       const blob = new Blob([JSON.stringify(j.book, null, 1)], { type: "application/json" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "conacrew-backup-" + todayYmd() + ".json"; document.body.appendChild(a); a.click(); a.remove();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name + ".json"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (x) { notice(x.message); }
-    b.disabled = false; b.textContent = "Download a copy";
+    b.disabled = false; b.textContent = was;
   };
+  box.querySelector(".js-bk-dl").onclick = get("backup_download", "conacrew-backup-" + todayYmd());
+  const bo = box.querySelector(".js-bk-old"); if (bo) bo.onclick = get("backup_old", "conacrew-before-2027");
 }
 async function loadBlocks(op, extra) {
   const box = document.getElementById("blocksBox");
