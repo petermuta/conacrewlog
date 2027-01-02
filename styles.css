@@ -1719,3 +1719,9 @@ a.seg-btn { text-decoration: none; text-align: center; }
 .dy-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; } .dy-foot button { font: inherit; font-size: 13px; min-height: 40px; padding: 0 4px; border: 0; background: transparent; color: #ff9d9d; cursor: pointer; }
 .roadmap-btn { display: flex; align-items: center; justify-content: center; min-height: 54px; margin-top: 18px; font-size: 17px; }
 .dy-au{display:block;width:100%;height:40px;margin-top:8px}.dy-vi{display:block;width:100%;max-height:260px;margin-top:8px;border-radius:10px;background:#000}
+
+.cal-mon{border-top:1px solid var(--line,rgba(255,255,255,.12));margin-top:14px}
+.cal-mon>summary{display:flex;align-items:center;gap:22px;min-height:52px;cursor:pointer;list-style:none;font-size:16px}
+.cal-mon>summary::-webkit-details-marker{display:none}
+.cal-mon>summary::after{content:"";width:9px;height:9px;margin-left:auto;margin-right:4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);opacity:.7}
+.cal-mon[open]>summary::after{transform:rotate(-135deg)}

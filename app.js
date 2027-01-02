@@ -3640,6 +3640,27 @@ function calGrid(book, st) {
     <div class="cal-g ${st.mode}">${cells}</div>
     <button type="button" class="cal-grip" data-calmode="${st.mode === "week" ? "month" : "week"}">${st.mode === "week" ? "Swipe down or tap for the whole month" : "Swipe up or tap for this week"}<span aria-hidden="true">${st.mode === "week" ? "⌄" : "⌃"}</span></button>`;
 }
+// the day's money, each thing once: a short name, who it was for, and lines of the same thing added together
+const calNum = (n) => Math.round(n || 0).toLocaleString("en-US");
+function calMoney(list) {
+  const out = [];
+  list.forEach((c) => {
+    const cat = catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Spending"), note = String(c.note || "").trim(), rm = String(c.id || "").startsWith("rm-");
+    let t = note || cat, who = [note && note.toLowerCase() !== cat.toLowerCase() ? cat : "", c.payeeName].filter(Boolean).join(", ");
+    if (rm) {
+      const p = note.split(" · "), has = (w) => p[0] === w;
+      who = c.payeeName || "";
+      if (has("Debt paid") || has("Invoice paid")) { t = p[0]; who = who || p.slice(1).join(", "); }
+      else if (has("Allowance")) { t = "Allowances"; who = ""; }
+      else if (c.direction === "in") { t = "Client paid"; who = [p[0], c.payeeName].filter(Boolean).join(", "); }
+      else if (has("Fuel") || has("Trip costs") || has("Tyres")) { t = p[0]; who = who || (has("Tyres") ? p.slice(1).join(", ") : ""); }
+      else if (c.category === "trip") t = p[0];
+    }
+    const same = out.find((l) => l.rm && rm && l.t === t && l.who === who && l.dir === c.direction);
+    if (same) same.a += c.amountUgx || 0; else out.push({ t, who, dir: c.direction, a: c.amountUgx || 0, rm });
+  });
+  return out.sort((a, b) => (a.dir === b.dir ? b.a - a.a : a.dir === "in" ? -1 : 1));
+}
 function calPanel(book, st) {
   const k = st.day, b = book[k] || { ev: [], money: [] }, d = calDate(k), scope = calScope();
   const when = k === st.today ? "Today" : k < st.today ? "Past day" : "Coming up";
@@ -3653,7 +3674,7 @@ function calPanel(book, st) {
   return `<div class="cal-ph"><div><span class="cal-when ${k < st.today ? "past" : "up"}">${when}</span><h2>${d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</h2></div>
       ${scope === "all" && (inn || out) ? `<div class="cal-net"><span>Day net</span><b class="${inn - out < 0 ? "neg" : "pos"}">${inn - out < 0 ? "−" : ""}${ugx(Math.abs(inn - out))}</b></div>` : ""}</div>
     ${groups.map(([z, l]) => `<div class="cal-sec"><b class="cal-sec-h ${z}">${BN[z]}</b>${l.map((e) => `<a class="do-line ${z}" href="${e.href}"><span class="do-bar"></span><span class="do-t"><b>${esc(e.title)}</b>${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span>${e.status ? badge(e.status) : ""}</a>`).join("")}</div>`).join("")}
-    ${b.money.length ? `<div class="cal-sec"><b class="cal-sec-h">Money · in ${ugx(inn)} · out ${ugx(out)}</b>${b.money.map((c) => `<a class="do-money" href="#money-tx"><span><b>${esc(c.note || catLabel(c.tag, c.category) || (c.direction === "in" ? "Money in" : "Spending"))}</b><small>${esc(catLabel(c.tag, c.category) || "")}${c.payeeName ? " · " + esc(c.payeeName) : ""}</small></span><b class="${c.direction === "in" ? "pos" : "neg"}">${c.direction === "in" ? "+" : "−"}${ugx(c.amountUgx)}</b></a>`).join("")}</div>` : ""}
+    ${b.money.length ? `<details class="cal-mon" ${sessionStorage.getItem("calMon") === k ? "open" : ""} ontoggle="try{sessionStorage.setItem('calMon',this.open?'${k}':'')}catch(e){}"><summary><span>In <b class="pos">${calNum(inn)}</b></span><span>Out <b class="neg">${calNum(out)}</b></span></summary>${calMoney(b.money).map((l) => `<a class="do-money" href="#money-tx"><span><b>${esc(l.t)}</b>${l.who ? `<small>${esc(l.who)}</small>` : ""}</span><b class="${l.dir === "in" ? "pos" : "neg"}">${l.dir === "in" ? "+" : "−"}${calNum(l.a)}</b></a>`).join("")}</details>` : ""}
     ${!groups.length && !b.money.length ? `<p class="muted cal-empty">${k < st.today ? "Nothing was recorded on this day." : "Nothing planned yet."}</p>` : ""}
     ${adds.length ? `<div class="cal-adds">${adds.map(([h, t]) => h === "expense" ? `<button type="button" class="btn btn-ghost js-calexp" data-day="${k}">${t}</button>` : h === "money-in" ? `<button type="button" class="btn btn-ghost js-calmoney" data-day="${k}">${t}</button>` : `<a class="btn btn-ghost js-caladd" data-day="${k}" href="${h}">${t}</a>`).join("")}</div>` : ""}
     `;
